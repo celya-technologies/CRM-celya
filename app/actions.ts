@@ -31,6 +31,7 @@ import { estRegion } from "@/lib/crm/regions";
 import { LOT_MAX, idsPropres, peutSupprimerEnLot, resultatSuppression } from "@/lib/crm/suppression";
 import { DEBUT_SALES_TROPHY, lundiDe } from "@/lib/crm/compteurs";
 import { saveExchangeCore, type SaveExchangeInput } from "@/lib/crm/exchange";
+import { lireCanal } from "@/lib/crm/canal";
 import { poserRappelAuto } from "@/lib/crm/rappelAuto";
 import {
   poserRendezVous,
@@ -720,6 +721,8 @@ export async function enregistrerResultatAction(input: {
   rendezVous?: boolean;
   rdvLieu?: string | null;
   rdvFin?: string | null;
+  /** La case « Sur place » (049) : « sur_place », sinon téléphone. */
+  canal?: string | null;
 }): Promise<ResultatAppelState> {
   const { supabase, userId } = await currentUserId();
 
@@ -744,6 +747,7 @@ export async function enregistrerResultatAction(input: {
     dateLocale: input.dateLocale ?? null,
     rdvLieu: input.rdvLieu ?? null,
     rdvFin: input.rdvFin ?? null,
+    canal: lireCanal(input.canal),
   });
   if (result.error) return { error: result.error };
 
@@ -799,18 +803,22 @@ export async function preciserResultatAction(input: {
   annulation?: unknown;
   /** La relance posée d'office par le tap corrigé (ISO) : re-datée, pas gardée. */
   rappelAutoPrecedent?: string | null;
+  /** La case « Sur place » cochée ou décochée après le tap : on CORRIGE le canal. */
+  canal?: string | null;
 }): Promise<ActionState & { annulation?: AnnulationRefus | null; rappelAuto?: string | null }> {
   const { supabase, userId } = await currentUserId();
   const texte = input.texte?.trim().slice(0, 300) || null;
   const correction = estResultatSaisissable(input.outcome) ? input.outcome : null;
+  const canal = input.canal === undefined ? null : lireCanal(input.canal);
   let annulation: AnnulationRefus | null | undefined = undefined;
   let rappelAuto: string | null = null;
 
-  if (texte || correction) {
+  if (texte || correction || canal) {
     // La RLS tranche : un membre ne modifie que ses propres entrées
     // (activities_update : is_admin() ou author_id = auth.uid()).
     const patch: Record<string, unknown> = {};
     if (texte) patch.subject = texte;
+    if (canal) patch.canal = canal;
     if (correction) {
       patch.outcome = correction;
       // Même règle qu'à l'écriture : seul « pas de réponse » n'atteste rien.
@@ -1136,6 +1144,8 @@ export async function cloturerRendezVousAction(input: {
   raison?: string | null;
   /** « Et ensuite ? » : « YYYY-MM-DD » (09:00 Bruxelles) ou « YYYY-MM-DDTHH:mm », ou null. Exigée pour « à rappeler ». */
   suite?: string | null;
+  /** La case « Sur place » (049) : la ligne de débrief porte ce canal. */
+  canal?: string | null;
 }): Promise<ActionState & { plusRien?: boolean }> {
   const session = await getSession();
   if (!session) redirect("/login");
@@ -1160,6 +1170,7 @@ export async function cloturerRendezVousAction(input: {
     raison: input.raison,
     suite,
     isAdmin: session.me?.role === "admin",
+    canal: lireCanal(input.canal),
   });
   if (r.error) return { error: r.error };
 

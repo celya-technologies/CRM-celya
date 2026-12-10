@@ -9,11 +9,11 @@ import {
 import {
   OUTCOME_CHIP,
   OUTCOME_ICON,
-  OUTCOME_LABEL,
   OUTCOME_ORDER,
-  OUTCOME_PRECISION,
   STATUS_LABEL,
 } from "@/lib/constants";
+import { CaseSurPlace } from "@/components/CaseSurPlace";
+import { libelleResultat, precisionResultat, type Canal } from "@/lib/crm/canal";
 import { Icone } from "@/components/ui";
 import { Pastille } from "@/components/Pastille";
 import { lireRaccourcis, type Raccourci } from "@/lib/crm/raccourcis";
@@ -73,6 +73,11 @@ function fmtJourCourt(jourISO: string): string {
  * manque le jour ou l'heure n'est PAS posé, et le dit.
  *
  * QuickNote n'est pas remplacé : il reste le formulaire complet des cas riches.
+ *
+ * La case « Sur place » (10/12, migration 049) : décochée par défaut ; cochée,
+ * le résultat porte le canal « sur_place » et « Pas décroché » se lit
+ * « Patron absent » (même valeur en base). Cochée ou décochée APRÈS le tap,
+ * elle CORRIGE l'entrée déjà écrite — jamais une seconde.
  */
 export function ResultatAppel({
   prospectId,
@@ -94,6 +99,9 @@ export function ResultatAppel({
    * clic, et si le serveur refuse, on revient à l'état d'avant.
    */
   const [choisi, setChoisi] = useState<CallOutcome | null>(null);
+  /** La case « Sur place » (049) — décochée par défaut. */
+  const [surPlace, setSurPlace] = useState(false);
+  const canal: Canal = surPlace ? "sur_place" : "telephone";
   const [activiteId, setActiviteId] = useState<string | null>(null);
   /** Ce que « Pas intéressé » a fait (passage en Perdu) — rendu à la correction. */
   const [annulation, setAnnulation] = useState<AnnulationRefus | null>(null);
@@ -179,6 +187,7 @@ export function ResultatAppel({
           texte: texte.trim() || null,
           annulation,
           rappelAutoPrecedent: rappelPose?.iso ?? null,
+          canal,
         });
         if (res.error) {
           setChoisi(avant);
@@ -209,6 +218,7 @@ export function ResultatAppel({
         outcome: o,
         texte: texte.trim() || null,
         ...chargeRaccourcis(),
+        canal,
       });
       if (res.error) {
         setChoisi(avant);
@@ -282,8 +292,34 @@ export function ResultatAppel({
 
   const enregistre = activiteId !== null;
 
+  /** La case touchée APRÈS le tap : on corrige le canal de l'entrée écrite. */
+  function basculerSurPlace(v: boolean) {
+    const avant = surPlace;
+    setSurPlace(v);
+    if (!activiteId) return;
+    if (!verrou.peut(Date.now())) {
+      setSurPlace(avant);
+      return;
+    }
+    setErreur(undefined);
+    lancerUneFois(verrou, startTransition, async () => {
+      const res = await preciserResultatAction({
+        prospectId,
+        activiteId,
+        canal: v ? "sur_place" : "telephone",
+      });
+      if (res.error) {
+        setSurPlace(avant);
+        setErreur(res.error);
+        return;
+      }
+      setNote(v ? "Corrigé : sur place." : "Corrigé : au téléphone.");
+    });
+  }
+
   return (
-    <div className={`space-y-2.5 ${className}`} aria-label="Résultat de l'appel">
+    <div className={`space-y-2.5 ${className}`} aria-label="Résultat du contact">
+      <CaseSurPlace coche={surPlace} onChange={basculerSurPlace} disabled={pending} />
       {/* Cinq cibles LARGES (plus de « Barrage » depuis le 31/10) : c'est un pouce qui vise, pas une souris. */}
       <div className="flex flex-wrap gap-1.5">
         {OUTCOME_ORDER.map((o) => {
@@ -295,7 +331,7 @@ export function ResultatAppel({
               onClick={() => tap(o)}
               disabled={pending}
               aria-pressed={actif}
-              aria-label={OUTCOME_PRECISION[o] ? `${OUTCOME_LABEL[o]} — ${OUTCOME_PRECISION[o]}` : undefined}
+              aria-label={precisionResultat(o, canal) ? `${libelleResultat(o, canal)} — ${precisionResultat(o, canal)}` : undefined}
               className={`inline-flex min-h-[44px] max-w-full flex-col items-start justify-center gap-0.5 rounded-xl px-3.5 py-1.5 text-left text-xs font-medium ring-1 transition duration-200 disabled:opacity-60 ${
                 actif
                   ? `${OUTCOME_CHIP[o]} animate-pop`
@@ -304,13 +340,13 @@ export function ResultatAppel({
             >
               <span className="inline-flex items-center gap-1.5">
                 <Icone nom={OUTCOME_ICON[o]} />
-                {OUTCOME_LABEL[o]}
+                {libelleResultat(o, canal)}
                 {actif && enregistre && <Icone nom="coche" className="h-3 w-3" />}
               </span>
               {/* Ce que le bouton veut dire (05/11) — lisible au doigt, jamais
                   coupé : la ligne passe à la ligne plutôt que de déborder. */}
-              {OUTCOME_PRECISION[o] && (
-                <span className="text-[11px] font-normal leading-tight opacity-75">{OUTCOME_PRECISION[o]}</span>
+              {precisionResultat(o, canal) && (
+                <span className="text-[11px] font-normal leading-tight opacity-75">{precisionResultat(o, canal)}</span>
               )}
             </button>
           );
@@ -374,7 +410,7 @@ export function ResultatAppel({
         >
           <Icone nom={OUTCOME_ICON.sans_reponse} className="h-3.5 w-3.5 shrink-0" />
           <span>
-            Pas de réponse ? → <span className="font-medium text-slate-100">{OUTCOME_LABEL.sans_reponse}</span>
+            Pas de réponse ? → <span className="font-medium text-slate-100">{libelleResultat("sans_reponse", canal)}</span>
           </span>
         </button>
       )}

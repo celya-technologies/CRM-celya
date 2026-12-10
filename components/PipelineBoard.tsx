@@ -86,12 +86,16 @@ export type BoardProspect = {
   next_action_kind: string | null;
   /** RDV clos sans suite : la carte dit « Plus rien de prévu » (022). */
   plus_rien: boolean;
+  /** Les autres RDV de la fiche en attente de débrief (« +1 autre », 10/12). */
+  autres_rdv?: number;
   /** Dernière action (canal + résultat + texte + date) — prospect_action_state. */
   last_kind: LastActionKind | null;
   last_at: string | null;
   last_outcome: string | null;
   last_text: string | null;
   last_no_answer_streak: number | null;
+  /** Le canal de la dernière action (049). */
+  last_canal?: string | null;
   /**
    * Peut-on la DÉPLACER ? Faux sur la fiche d'un collègue vue grâce à
    * l'interrupteur d'équipe (migration 020) : changer l'étape est une écriture,
@@ -451,6 +455,7 @@ export function PipelineBoard({
                                 outcome={c.last_outcome}
                                 text={c.last_text}
                                 streak={c.last_no_answer_streak}
+                                canal={c.last_canal}
                               />
                             </p>
                           )}
@@ -473,6 +478,7 @@ export function PipelineBoard({
                               kind={c.next_action_kind}
                               statut={c.status}
                               plusRien={c.plus_rien}
+                    autresRdv={c.autres_rdv ?? 0}
                               avecHeure
                               className="shrink-0 text-[11px]"
                               couleurNeutre="text-slate-400"

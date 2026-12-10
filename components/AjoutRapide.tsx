@@ -17,6 +17,7 @@ import { estPositionGps, lienPosition } from "@/lib/crm/maps";
 import { Icone } from "@/components/ui";
 import { FeuilleBas } from "@/components/FeuilleBas";
 import { ChampExtensible } from "@/components/ChampExtensible";
+import { CaseSurPlace } from "@/components/CaseSurPlace";
 
 /**
  * L'AJOUT RAPIDE — le « ＋ » de la barre du bas (19/10). Entre deux visites,
@@ -50,6 +51,8 @@ export function AjoutRapide() {
   const [localise, setLocalise] = useState(false);
   const [texte, setTexte] = useState("");
   const [repere, setRepere] = useState(false);
+  /** La case « Sur place » (049) — décochée par défaut. */
+  const [surPlace, setSurPlace] = useState(false);
   const [sansRdv, setSansRdv] = useState(false);
   const [trouvees, setTrouvees] = useState<ResultatRecherche[]>([]);
   const [erreur, setErreur] = useState<string>();
@@ -74,10 +77,11 @@ export function AjoutRapide() {
     () =>
       lireCeQuiSestPasse(texte, texte.trim() ? lireRaccourcis(texte, new Date()) : null, {
         repere,
+        surPlace,
         sansRdv,
         contactSaisi: contact,
       }),
-    [texte, repere, sansRdv, contact]
+    [texte, repere, sansRdv, contact, surPlace]
   );
 
   // Les doublons : la recherche ⌘K sur le nom, puis sur le numéro, 300 ms
@@ -131,6 +135,7 @@ export function AjoutRapide() {
     setPosition(null);
     setTexte("");
     setRepere(false);
+    setSurPlace(false);
     setSansRdv(false);
     setTrouvees([]);
     setErreur(undefined);
@@ -422,6 +427,7 @@ export function AjoutRapide() {
             placeholder="« rdv mardi 11h », « rappeler jeudi », « pdr »…"
           />
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <CaseSurPlace coche={surPlace} onChange={setSurPlace} disabled={pending} />
             <button
               type="button"
               aria-pressed={repere}

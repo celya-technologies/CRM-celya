@@ -19,6 +19,7 @@ import { infoRdvPrevu, jourLong, lienAgenda, PLUS_RIEN } from "@/lib/crm/prochai
 import { Icone } from "@/components/ui";
 import { ResultatAppel } from "@/components/ResultatAppel";
 import { DebriefRdv } from "@/components/DebriefRdv";
+import { libelleAutresRdv } from "@/lib/crm/debrief";
 import { ChoixRelance } from "@/components/ChoixRelance";
 import { REFUS_RELANCE_PERDUE } from "@/lib/crm/perdues";
 import { lancerUneFois } from "@/lib/unSeulEnvoi";
@@ -46,6 +47,7 @@ export function NextActionCard({
   lectureSeule = false,
   contactName = null,
   perdue = false,
+  autresRdv = 0,
 }: {
   action: NextAction;
   prospectId: string;
@@ -78,6 +80,11 @@ export function NextActionCard({
    * dans son journal, et envoyer un mail partirait de SA boîte à lui.
    */
   lectureSeule?: boolean;
+  /**
+   * Les AUTRES rendez-vous de la fiche qui attendent leur débrief (10/12) : la
+   * carte débriefe le plus ancien — la règle de la base — et dit « +1 autre ».
+   */
+  autresRdv?: number;
   /** Le contact de la fiche — la pastille « Contact → … » ne l'écrase jamais en silence. */
   contactName?: string | null;
   /**
@@ -254,6 +261,9 @@ export function NextActionCard({
                 <span>
                   {when.charAt(0).toUpperCase()}
                   {when.slice(1)} ({relative(meeting.starts_at)}).
+                  {libelleAutresRdv(autresRdv) && (
+                    <span className="ml-1.5 text-slate-400">· {libelleAutresRdv(autresRdv)} à débriefer</span>
+                  )}
                 </span>
               </p>
             )

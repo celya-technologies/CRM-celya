@@ -1,7 +1,12 @@
 import type { LigneClassement } from "@/lib/crm/lectureObjectifs";
 
-const COLONNES = [
+/**
+ * « Sur place » (049) juste après « Appels » : c'en est un « dont » — les
+ * appels comptent tous les résultats notés, au téléphone et sur place.
+ */
+export const COLONNES = [
   ["appels", "Appels"],
+  ["sur_place", "Sur place"],
   ["reponses", "Réponses"],
   ["interesses", "Intéressés"],
   ["rdv", "RDV"],
@@ -20,12 +25,18 @@ const chiffre = (k: (typeof COLONNES)[number][0], l: LigneClassement) =>
  * Téléphone : une carte par personne, les six chiffres en grille 3 × 2 — le
  * tableau de six colonnes défilait de côté DANS sa carte, et les chiffres,
  * c'est-à-dire tout ce qu'on vient lire ici, étaient hors de l'écran.
- * À partir de `sm` : le tableau, le nom tronqué (entier au survol).
+ * À partir de `xl` : le tableau, le nom tronqué (entier au survol).
+ *
+ * LES EN-TÊTES NE SONT JAMAIS COUPÉS (10/12, Bora : « NUMÉROS AJO… ») : ils
+ * passent à la ligne (« Numéros / ajoutés ») au lieu d'un « … ». Sept
+ * colonnes de chiffres demandent la largeur d'un écran d'ordinateur : le
+ * tableau n'apparaît qu'à `xl` (1280 px — 960 px de contenu), en dessous les
+ * cartes, dont les intitulés passent eux aussi à la ligne.
  */
 export function TableauClassement({ lignes, moiId }: { lignes: LigneClassement[]; moiId: string | null }) {
   return (
     <>
-      <ol className="space-y-2 sm:hidden">
+      <ol className="space-y-2 xl:hidden">
         {lignes.map((l, i) => {
           const moi = l.user_id === moiId;
           return (
@@ -37,12 +48,10 @@ export function TableauClassement({ lignes, moiId }: { lignes: LigneClassement[]
                 </span>
                 {moi && <span className="shrink-0 text-xs text-celya-blue">(vous)</span>}
               </p>
-              <dl className="mt-2 grid grid-cols-3 gap-x-3 gap-y-2">
+              <dl className="mt-2 grid grid-cols-3 gap-x-3 gap-y-2 sm:grid-cols-4 lg:grid-cols-7">
                 {COLONNES.map(([k, label]) => (
                   <div key={k} className="min-w-0">
-                    <dt className="truncate text-[11px] text-slate-500" title={label}>
-                      {label}
-                    </dt>
+                    <dt className="text-[11px] leading-tight text-slate-500">{label}</dt>
                     <dd className={`tabular-nums ${chiffre(k, l)}`}>{l[k]}</dd>
                   </div>
                 ))}
@@ -52,17 +61,15 @@ export function TableauClassement({ lignes, moiId }: { lignes: LigneClassement[]
         })}
       </ol>
 
-      <div className="card hidden sm:block">
+      <div className="card hidden xl:block">
         <table className="w-full table-fixed text-sm">
           <thead className="border-b border-white/[0.06]">
             <tr>
-              <th className="th w-10">#</th>
-              <th className="th">Nom</th>
+              <th className="th w-12 align-bottom">#</th>
+              <th className="th align-bottom">Nom</th>
               {COLONNES.map(([k, l]) => (
-                <th key={k} className="th w-[11%] text-right">
-                  <span className="block truncate" title={l}>
-                    {l}
-                  </span>
+                <th key={k} data-entete-classement className="th w-[6.75rem] px-2 text-right align-bottom leading-tight">
+                  {l}
                 </th>
               ))}
             </tr>
@@ -82,7 +89,7 @@ export function TableauClassement({ lignes, moiId }: { lignes: LigneClassement[]
                     </span>
                   </td>
                   {COLONNES.map(([k]) => (
-                    <td key={k} className={`td text-right tabular-nums ${chiffre(k, l)}`}>
+                    <td key={k} className={`td px-2 text-right tabular-nums ${chiffre(k, l)}`}>
                       {l[k]}
                     </td>
                   ))}

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { fmtDateTime, relative } from "@/lib/constants";
 import { Icone, type IconeNom } from "@/components/ui";
+import { CANAL_ICON, CANAL_LABEL, estSurPlace } from "@/lib/crm/canal";
 import type { TimelineKind } from "@/lib/crm/nextAction";
 
 /** Un événement de la chronologie, déjà normalisé par la page. */
@@ -18,6 +19,8 @@ export type TimelineEntry = {
   body: string | null;
   /** Auteur (activité) ou expéditeur (email). */
   by: string | null;
+  /** Le canal de l'activité (049) : une visite se signale « Sur place ». */
+  canal?: string | null;
   /**
    * Entrée affichée avant que le serveur ne l'ait confirmée (UI optimiste).
    * Elle se lit tout de suite, en retrait, et ne propose pas la corbeille :
@@ -127,6 +130,11 @@ export function Timeline({
 
         {visibles.map((entry, i) => {
           const style = STYLE[entry.kind];
+          // Une visite (049) : « Pas décroché » sur place, c'est « patron
+          // absent » ; toute autre entrée gagne la puce « Sur place ».
+          const surPlace = estSurPlace(entry.canal);
+          const label =
+            surPlace && entry.kind === "appel_sans_reponse" ? "Sur place — patron absent" : style.label;
           // De la 6e à la 10e : visibles sur ordinateur, repliées sur téléphone.
           // Un seul rendu, la largeur décide (pas d'écart d'hydratation).
           return (
@@ -147,9 +155,15 @@ export function Timeline({
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <span className={`chip ${style.chip}`}>
-                    <Icone nom={style.icon} className="h-3 w-3" />
-                    {style.label}
+                    <Icone nom={surPlace && entry.kind === "appel_sans_reponse" ? CANAL_ICON.sur_place : style.icon} className="h-3 w-3" />
+                    {label}
                   </span>
+                  {surPlace && entry.kind !== "appel_sans_reponse" && (
+                    <span className="chip bg-celya-blue/10 text-blue-200 ring-celya-blue/25">
+                      <Icone nom={CANAL_ICON.sur_place} className="h-3 w-3" />
+                      {CANAL_LABEL.sur_place}
+                    </span>
+                  )}
                   <span className="text-xs text-slate-400">
                     {fmtDateTime(entry.at)}
                   </span>

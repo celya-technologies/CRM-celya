@@ -34,6 +34,7 @@ export function FeuilleFiltres({
   raccourcis,
   regions = null,
   metiers = null,
+  contacts = null,
 }: {
   nbActifs: number;
   vues: LienFiltre[];
@@ -44,6 +45,8 @@ export function FeuilleFiltres({
   raccourcis: LienFiltre[];
   regions?: MenuRegion | null;
   metiers?: MenuMetier | null;
+  /** « Contact : Tous / Téléphone / Sur place » (049) — trois liens tout faits. */
+  contacts?: LienFiltre[] | null;
 }) {
   const router = useRouter();
   const [ouvert, setOuvert] = useState(false);
@@ -131,6 +134,11 @@ export function FeuilleFiltres({
                   </option>
                 ))}
               </select>
+            </Groupe>
+          )}
+          {contacts && (
+            <Groupe titre="Contact">
+              <Puces liens={contacts} onChoisir={fermer} />
             </Groupe>
           )}
           {tris && (

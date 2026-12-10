@@ -22,6 +22,8 @@ import {
   manqueDebrief,
   sujetDebrief,
   rdvADebriefer,
+  autresRdvEnAttente,
+  libelleAutresRdv,
   estIssueDebrief,
   issueImplicite,
   rdvClosParEssai,
@@ -181,8 +183,34 @@ const zone = rdvADebriefer(
   (p) => statuts[p],
   NOW
 );
-verifie("un seul RDV par fiche — le plus récent ; ni perso, ni fiche close, ni à venir, ni déjà débriefé ; une fiche en ESSAI n'est pas close",
-  zone.map((m) => m.id), ["vivier-prev", "nice-06", "essai"]);
+verifie("un seul RDV par fiche — le plus ANCIEN (10/12) ; ni perso, ni fiche close, ni à venir, ni déjà débriefé ; une fiche en ESSAI n'est pas close",
+  zone.map((m) => m.id), ["vivier-rep", "nice-29", "essai"]);
+verifie("« +1 autre » : chaque fiche dit combien d'autres RDV attendent leur débrief",
+  zone.map((m) => [m.id, m.autres]), [["vivier-rep", 1], ["nice-29", 1], ["essai", 0]]);
+
+// Le cas du 10/12 (Bora) : Nice Cars Anderlecht, deux RDV non débriefés
+// (29/09 et 06/10). La base (`prochaine_action_de`), la fiche et la liste
+// disent le 29/09 ; « À faire » disait le 06/10. UNE règle : le plus ancien.
+const niceCars = [
+  rdv("nice-06", "nice", "2026-10-06T13:00:00Z"),
+  rdv("nice-29", "nice", "2026-09-29T13:00:00Z"),
+];
+verifie("Nice Cars : « À faire » affiche le 29/09, comme la base et la fiche — quel que soit l'ordre lu",
+  rdvADebriefer(niceCars, () => "rendez_vous", NOW).map((m) => [m.starts_at, m.autres]),
+  [["2026-09-29T13:00:00Z", 1]]);
+verifie("Nice Cars : la fiche et la liste comptent aussi « +1 autre »",
+  [...autresRdvEnAttente(niceCars, NOW)], [["nice", 1]]);
+verifie("« +1 autre », « +2 autres », rien pour zéro",
+  [libelleAutresRdv(1), libelleAutresRdv(2), libelleAutresRdv(0), libelleAutresRdv(null)],
+  ["+1 autre", "+2 autres", null, null]);
+verifie("un RDV à venir, perso, débriefé ou annulé n'est jamais compté en « autre »",
+  [...autresRdvEnAttente([
+    rdv("a", "f", "2026-09-29T13:00:00Z"),
+    rdv("b", "f", FUTUR),
+    rdv("c", "f", "2026-09-30T13:00:00Z", { kind: "perso" }),
+    rdv("d", "f", "2026-10-01T13:00:00Z", { status: "annule" }),
+    rdv("e", "f", "2026-10-02T13:00:00Z", { debriefed_at: "2026-10-03T08:00:00Z" }),
+  ], NOW)], []);
 
 // --- 2b. L'essai gratuit clôt le RDV en attente (miroir du trigger 033) -----
 console.log("\n— l'essai gratuit clôt le RDV en attente —");

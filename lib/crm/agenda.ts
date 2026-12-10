@@ -32,6 +32,7 @@ import {
 } from "@/lib/crm/debrief";
 import { recalcConfidence } from "@/lib/crm/confidence";
 import { ADRESSE_MAX } from "@/lib/crm/maps";
+import { lireCanal, type Canal } from "@/lib/crm/canal";
 import type { ProspectStatus } from "@/lib/types";
 import { plusRienDePrevu, type RelanceAnnulee } from "@/lib/crm/prochaineAction";
 
@@ -496,6 +497,8 @@ export type CloturerRendezVousInput = {
   suite?: { dueAt: string } | null;
   /** Voir DeplacerRendezVousInput.isAdmin. */
   isAdmin?: boolean;
+  /** Le canal de la ligne de débrief (049) — « sur_place » si la case est cochée. */
+  canal?: Canal | null;
 };
 
 export type CloturerRendezVousResult = {
@@ -607,6 +610,7 @@ export async function cloturerRendezVous(
         is_draft: false,
         is_exchange: statutRdv === "honore",
         meeting_id: meeting.id,
+        canal: lireCanal(input.canal),
       });
     }
   }

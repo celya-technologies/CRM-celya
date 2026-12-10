@@ -3,6 +3,7 @@
 import { useOptimistic, useState } from "react";
 import Link from "next/link";
 import { fmtDateTime, relative } from "@/lib/constants";
+import { libelleAutresRdv } from "@/lib/crm/debrief";
 import { Icone } from "@/components/ui";
 import { DebriefRdv, type IssueEnvoyee } from "@/components/DebriefRdv";
 import { FeuilleBas } from "@/components/FeuilleBas";
@@ -25,6 +26,12 @@ export type DebriefMeeting = {
     /** Le contact de la fiche (la pastille « Contact → … » le respecte). */
     contact_name?: string | null;
   } | null;
+  /**
+   * Les AUTRES RDV de la fiche qui attendent aussi leur débrief (10/12) :
+   * on affiche le plus ancien, « +1 autre » dit le reste — débriefer celui-ci
+   * les ferme (036).
+   */
+  autres?: number;
 };
 
 /**
@@ -132,6 +139,9 @@ export function DebriefList({ meetings }: { meetings: DebriefMeeting[] }) {
                       </span>
                       <span className="block truncate text-xs text-slate-400 lg:shrink-0">
                         {fmtDateTime(m.starts_at)} · {relative(m.starts_at)}
+                        {libelleAutresRdv(m.autres) && (
+                          <span className="text-amber-200/80"> · {libelleAutresRdv(m.autres)}</span>
+                        )}
                       </span>
                     </span>
                     <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-celya-blue">
@@ -189,6 +199,7 @@ export function DebriefList({ meetings }: { meetings: DebriefMeeting[] }) {
               <div className="space-y-3">
                 <p className="text-xs text-slate-400">
                   Rendez-vous du {fmtDateTime(enFeuille.starts_at)} · {relative(enFeuille.starts_at)}
+                  {libelleAutresRdv(enFeuille.autres) && ` · ${libelleAutresRdv(enFeuille.autres)}`}
                   {enFeuille.prospect && (
                     <>
                       {" · "}

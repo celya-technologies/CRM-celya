@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { MARQUEUR_SANS_FILTRE, TRIS, depuisValeurEtape } from "@/lib/crm/filtresProspects";
+import { OPTIONS_CONTACT } from "@/lib/crm/canal";
 
 /**
  * La ligne de filtres de /prospects (27/10, au soir) : la recherche, puis UNE
@@ -30,6 +31,7 @@ export function FiltresProspects({
   regions = [],
   secteur = "",
   secteurs = [],
+  contact = "",
   qui = null,
   avecTri,
   seulementRecherche = false,
@@ -52,6 +54,8 @@ export function FiltresProspects({
   secteur?: string;
   /** [valeur, libellé avec le nombre de fiches] — les quinze SECTEURS ; vide : pas de menu. */
   secteurs?: [string, string][];
+  /** La valeur du menu « Contact » (`?contact=`, 049), vide : tous. */
+  contact?: string;
   /** Le périmètre : des liens tout faits (optionsPerimetre) — null : pas de menu. */
   qui?: { href: string; label: string; actif: boolean }[] | null;
   avecTri: boolean;
@@ -217,6 +221,21 @@ export function FiltresProspects({
           ))}
         </select>
       )}
+
+      {/* « Contact : Tous / Téléphone / Sur place » (049) — le canal du dernier
+          résultat noté (lib/crm/canal.ts). */}
+      <select
+        value={contact}
+        onChange={(e) => aller({ contact: e.target.value || null })}
+        aria-label="Contact"
+        className={menu}
+      >
+        {OPTIONS_CONTACT.map((o) => (
+          <option key={o.libelle} value={o.valeur ?? ""}>
+            Contact : {o.libelle}
+          </option>
+        ))}
+      </select>
 
       {avecTri && (
         <select

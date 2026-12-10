@@ -128,10 +128,12 @@ import {
   STATUS_ORDER,
   OUTCOME_ORDER,
   estResultatSaisissable,
+  isCallOutcome,
   fmtDate,
   fmtDateTime,
   normalizeStatus,
 } from "@/lib/constants";
+import { CANAUX, lireCanal, lireFiltreContact, passeFiltreContact, libelleResultat } from "@/lib/crm/canal";
 import { todayBounds, localInputToISO, isoToLocalInput, dateInputToISO } from "@/lib/time";
 import {
   lireProchaineAction,
@@ -547,7 +549,7 @@ function register(server: McpServer) {
   // --- lister_prospects -----------------------------------------------------
   server.tool(
     "lister_prospects",
-    "Liste les prospects du CRM avec un retour compact (nom, contact, téléphone, étape, prochaine action). Par DÉFAUT, seules les fiches de l'appelant (périmètre « moi ») ; un administrateur, ou un commercial qui « travaille en équipe », peut passer perimetre: « equipe ». Filtres : par étape, par région (la commune à Bruxelles, la province ailleurs), par métier (secteur, une des quinze valeurs fixes), par « à relancer » (relances en retard ou du jour), et par recherche texte (société, contact, email, téléphone).",
+    "Liste les prospects du CRM avec un retour compact (nom, contact, téléphone, étape, prochaine action). Par DÉFAUT, seules les fiches de l'appelant (périmètre « moi ») ; un administrateur, ou un commercial qui « travaille en équipe », peut passer perimetre: « equipe ». Filtres : par étape, par région (la commune à Bruxelles, la province ailleurs), par métier (secteur, une des quinze valeurs fixes), par « à relancer » (relances en retard ou du jour), par canal du dernier contact (« contact » : telephone ou sur_place), et par recherche texte (société, contact, email, téléphone). Chaque ligne dit le canal du dernier résultat noté (« dernier_contact_canal »).",
     {
       statut: z.enum(STATUS_ENUM).optional().describe("Filtrer sur une étape précise."),
       region: z
@@ -569,6 +571,10 @@ function register(server: McpServer) {
           "Ne garder que les prospects dont la prochaine action échoit aujourd'hui ou est en retard. Une fiche dont la prochaine action est un RENDEZ-VOUS passé y figure aussi : elle n'est pas « en retard », elle attend son débrief (champ « prochaine_action_type »). Jamais une fiche gagnée ou perdue pour un débrief : une fiche close ne réclame rien — seules ses relances et ses rendez-vous à venir comptent."
         ),
       recherche: z.string().optional().describe("Texte recherché dans société, contact, email ou téléphone."),
+      contact: z
+        .enum(CANAUX as unknown as [string, ...string[]])
+        .optional()
+        .describe("Ne garder que les fiches dont le DERNIER résultat noté s'est fait par ce canal : « telephone » (un appel) ou « sur_place » (en personne, dans le commerce). Une fiche sans aucun résultat n'y figure pas."),
       limite: z.number().int().min(1).max(200).optional().describe("Nombre maximum de fiches (défaut 50)."),
       perimetre: z
         .enum(["moi", "equipe"])
@@ -599,7 +605,9 @@ function register(server: McpServer) {
         viewer
       )
         .order("next_action_at", { ascending: true, nullsFirst: false })
-        .limit(args.limite ?? 50);
+        // Le filtre « contact » se lit APRÈS (la vue ne se joint pas en
+        // PostgREST) : on lit plus large, puis on borne à la limite.
+        .limit(args.contact ? 500 : (args.limite ?? 50));
 
       if (args.statut) q = q.eq("status", args.statut);
       if (args.region) {
@@ -629,10 +637,25 @@ function register(server: McpServer) {
 
       const { data, error } = await q;
       if (error) return fail(`Erreur : ${error.message}`);
-      const rows = (data ?? [])
+      // Le canal du dernier résultat noté (049), pour les fiches lues —
+      // bornées par la cloison juste au-dessus, jamais au-delà.
+      const visibles = (data ?? []).filter((r) => canSeeProspect(viewer, (r.owner_id as string | null) ?? null));
+      const canaux = new Map<string, string | null>();
+      if (visibles.length) {
+        const { data: etats } = await admin
+          .from("prospect_action_state")
+          .select("prospect_id, last_contact_canal")
+          .in("prospect_id", visibles.map((r) => r.id as string));
+        for (const e of (etats ?? []) as { prospect_id: string; last_contact_canal: string | null }[]) {
+          canaux.set(e.prospect_id, e.last_contact_canal);
+        }
+      }
+      const filtreContact = lireFiltreContact(args.contact);
+      const rows = visibles
         // Dernier verrou, après le filtre de requête : une fiche hors
         // portefeuille ne sort pas d'ici, quoi qu'il arrive en amont.
-        .filter((r) => canSeeProspect(viewer, (r.owner_id as string | null) ?? null))
+        .filter((r) => passeFiltreContact(canaux.get(r.id as string), filtreContact))
+        .slice(0, args.limite ?? 50)
         .map((r) => ({
           id: r.id,
           societe: r.company_name,
@@ -641,6 +664,7 @@ function register(server: McpServer) {
           commune: r.city,
           region: r.region,
           metier: r.sector ?? null,
+          dernier_contact_canal: canaux.get(r.id as string) ?? null,
           etape: STATUS_LABEL[r.status as keyof typeof STATUS_LABEL] ?? r.status,
           ...prochaineActionPourClaude(r.next_action_at, r.next_action_kind, r.status),
         }))
@@ -671,7 +695,7 @@ function register(server: McpServer) {
         admin.from("prospects").select("*").eq("id", resolved.id).single(),
         admin
           .from("activities")
-          .select("type, subject, body, occurred_at")
+          .select("type, subject, body, occurred_at, outcome, canal")
           .eq("prospect_id", resolved.id)
           .order("occurred_at", { ascending: false })
           .limit(20),
@@ -719,6 +743,9 @@ function register(server: McpServer) {
         notes: p.notes,
         journal: (activites.data ?? []).map((a) => ({
           type: ACTIVITY_LABEL[a.type as keyof typeof ACTIVITY_LABEL] ?? a.type,
+          resultat: isCallOutcome(a.outcome) ? libelleResultat(a.outcome, a.canal) : null,
+          // « telephone » ou « sur_place » (049) — par où le contact s'est fait.
+          canal: a.canal ?? "telephone",
           resume: a.subject,
           note: a.body,
           date: a.occurred_at,
@@ -745,7 +772,7 @@ function register(server: McpServer) {
   // --- a_faire --------------------------------------------------------------
   server.tool(
     "a_faire",
-    "Liste ce qu'il y a à faire : les relances en retard et celles du jour. Par DÉFAUT, uniquement les relances de l'appelant (périmètre « moi ») ; un administrateur, ou un commercial qui « travaille en équipe », peut passer perimetre: « equipe ». Réutilise la logique de l'écran « À faire » (c'est la date qui décide : une relance datée du 14 octobre ne remonte que le 14 octobre). Poser un rendez-vous clôture les relances qui tombaient avant lui : c'est le débrief du rendez-vous qui décide de la suite. Les relances des fiches PERDUES n'y figurent pas.",
+    "Liste ce qu'il y a à faire : les relances en retard et celles du jour. Par DÉFAUT, uniquement les relances de l'appelant (périmètre « moi ») ; un administrateur, ou un commercial qui « travaille en équipe », peut passer perimetre: « equipe ». Réutilise la logique de l'écran « À faire » (c'est la date qui décide : une relance datée du 14 octobre ne remonte que le 14 octobre). Poser un rendez-vous clôture les relances qui tombaient avant lui : c'est le débrief du rendez-vous qui décide de la suite. Les relances des fiches PERDUES n'y figurent pas. Chaque ligne dit le canal du dernier résultat noté de la fiche (« dernier_contact_canal » : telephone ou sur_place) ; « contact » filtre dessus, comme l'écran.",
     {
       perimetre: z
         .enum(["moi", "equipe"])
@@ -753,6 +780,10 @@ function register(server: McpServer) {
         .describe(
           "Défaut « moi » : uniquement les relances de l'appelant. « equipe » élargit à l'équipe — administrateur, ou commercial qui « travaille en équipe » ; sans effet pour les autres."
         ),
+      contact: z
+        .enum(CANAUX as unknown as [string, ...string[]])
+        .optional()
+        .describe("Ne garder que les fiches dont le DERNIER résultat noté s'est fait par ce canal : « telephone » ou « sur_place » (en personne)."),
     },
     async (args, extra) => {
       const ctx = await context(extra);
@@ -852,8 +883,35 @@ function register(server: McpServer) {
         assignee_id?: string | null;
         prospects?: { company_name?: string; phone?: string; owner_id?: string | null } | null;
       };
+      // Le canal du dernier résultat noté de chaque fiche listée (049) — la
+      // vue n'est lue que pour ces fiches-là, déjà bornées par la cloison.
+      const idsListes = [
+        ...new Set(
+          [
+            ...((overdue.data ?? []) as Row[]),
+            ...((today.data ?? []) as Row[]),
+          ]
+            .map((t) => t.prospect_id as string | null)
+            .concat(aDebriefer.map((m) => m.prospect_id))
+            .filter(Boolean) as string[]
+        ),
+      ];
+      const canaux = new Map<string, string | null>();
+      if (idsListes.length) {
+        const { data: etats } = await admin
+          .from("prospect_action_state")
+          .select("prospect_id, last_contact_canal")
+          .in("prospect_id", idsListes);
+        for (const e of (etats ?? []) as { prospect_id: string; last_contact_canal: string | null }[]) {
+          canaux.set(e.prospect_id, e.last_contact_canal);
+        }
+      }
+      const filtreContact = lireFiltreContact(args.contact);
+      const passe = (prospectId: unknown) =>
+        filtreContact === null ||
+        (typeof prospectId === "string" && passeFiltreContact(canaux.get(prospectId), filtreContact));
       const visible = (t: Row) =>
-        canSeeProspect(viewer, t.prospects?.owner_id ?? null);
+        canSeeProspect(viewer, t.prospects?.owner_id ?? null) && passe(t.prospect_id);
       const shape = (t: Row) => ({
         id: t.id,
         titre: t.title,
@@ -861,6 +919,7 @@ function register(server: McpServer) {
         societe: t.prospects?.company_name ?? null,
         telephone: t.prospects?.phone ?? null,
         prospect_id: t.prospect_id,
+        dernier_contact_canal: typeof t.prospect_id === "string" ? (canaux.get(t.prospect_id) ?? null) : null,
         // À QUI EST CETTE RELANCE — et c'est nécessaire, pas décoratif.
         //
         // En périmètre « equipe », cette liste mélange mes relances et celles
@@ -875,7 +934,7 @@ function register(server: McpServer) {
       return json(
         "À faire — rendez-vous à débriefer (« debriefer_rendez_vous »), puis relances en retard et du jour.",
         {
-        rdv_a_debriefer: aDebriefer,
+        rdv_a_debriefer: aDebriefer.filter((m) => passe(m.prospect_id)),
         en_retard: ((overdue.data ?? []) as Row[]).filter(visible).map(shape),
         aujourd_hui: ((today.data ?? []) as Row[]).filter(visible).map(shape),
         }
@@ -1067,7 +1126,7 @@ function register(server: McpServer) {
   // --- ajouter_note ---------------------------------------------------------
   server.tool(
     "ajouter_note",
-    "Ajoute une activité au journal d'un prospect (note, email ou rendez_vous). L'étape s'ajuste ensuite toute seule à partir des FAITS enregistrés — ne forcez pas « statut » sans raison. Si la note mentionne un rendez-vous daté, passez « rdv_le » (et « lieu ») : le rendez-vous est posé dans l'agenda en même temps. Si la note mentionne un rendez-vous dont le JOUR ou l'HEURE manque, POSEZ LA QUESTION à l'utilisateur. Ne posez jamais une relance générique à la place : le rendez-vous serait perdu. Pour une simple relance, utilisez « planifier_relance ». Pour un texte non envoyé (brouillon d'email), passez « brouillon: true » : il sera rangé hors chronologie. APRÈS UN APPEL, passez « resultat » (ce qu'a donné l'appel) : c'est lui que la carte affiche et que les objectifs comptent.",
+    "Ajoute une activité au journal d'un prospect (note, email ou rendez_vous). L'étape s'ajuste ensuite toute seule à partir des FAITS enregistrés — ne forcez pas « statut » sans raison. Si la note mentionne un rendez-vous daté, passez « rdv_le » (et « lieu ») : le rendez-vous est posé dans l'agenda en même temps. Si la note mentionne un rendez-vous dont le JOUR ou l'HEURE manque, POSEZ LA QUESTION à l'utilisateur. Ne posez jamais une relance générique à la place : le rendez-vous serait perdu. Pour une simple relance, utilisez « planifier_relance ». Pour un texte non envoyé (brouillon d'email), passez « brouillon: true » : il sera rangé hors chronologie. APRÈS UN APPEL OU UNE VISITE, passez « resultat » (ce qu'a donné le contact) : c'est lui que la carte affiche et que les objectifs comptent ; et « canal » : « sur_place » si le contact s'est fait EN PERSONNE, dans le commerce (défaut « telephone »).",
     {
       id: z.string().optional(),
       nom: z.string().optional(),
@@ -1107,6 +1166,12 @@ function register(server: McpServer) {
         .optional()
         .describe(
           "Ce qu'a donné l'APPEL — « sans_reponse » (personne au bout : pas de réponse, messagerie, répondeur, standard automatique, établissement fermé, personne en consultation ou indisponible — la fiche RESTE « À appeler », ou garde son étape si elle a déjà eu un vrai échange), « rappeler » (quelqu'un a répondu et a dit de rappeler à un autre moment, y compris une secrétaire qui filtre — précisez-le dans la note ; l'étape passe en « À rappeler » ; c'est une réponse, PAS un intéressé), « interesse » (la personne est réellement intéressée : veut en savoir plus ou une démo — le SEUL résultat compté en « intéressés » ; l'étape passe aussi en « À rappeler »), « suivi_email » (la personne veut l'info par mail — c'est une réponse ; l'étape passe en « Suivi par email » ; le commercial envoie le mail depuis SA boîte, que le CRM ne voit pas : une relance « Vérifier la réponse au mail » est posée TOUTE SEULE 2 jours ouvrés plus tard à 9h, sauf relance déjà prévue après aujourd'hui, RDV à venir ou fiche gagnée/perdue ; la réponse le dit, et « planifier_relance » la change), « refus » (pas intéressé — « motif » OBLIGATOIRE ; la fiche passe en Perdu, verrouillée, ses relances sont annulées, et elle n'apparaît plus par défaut dans la liste ni dans « À faire »). « sans_reponse » s'affiche « Pas décroché » à l'écran ; c'est le seul qui n'atteste pas d'un échange. « sans_reponse » pose TOUT SEUL un rappel le prochain jour ouvré, à l'autre moitié de la journée (appelé le matin → 14h, l'après-midi → 10h) — sauf si une relance est déjà prévue après aujourd'hui, si un rendez-vous est à venir ou si la fiche est gagnée/perdue ; la réponse le dit, et « planifier_relance » le change. Ne le devinez jamais : seulement si l'utilisateur l'a dit."
+        ),
+      canal: z
+        .enum(CANAUX as unknown as [string, ...string[]])
+        .optional()
+        .describe(
+          "Par où le contact s'est fait : « telephone » (défaut — un appel) ou « sur_place » (EN PERSONNE, dans le commerce : l'étudiant est passé sur place). Les résultats et leurs règles sont les MÊMES ; sur place, « sans_reponse » se lit « Patron absent » (personne pour décider, ou fermé). « Sur place » est compté à part au classement, en plus des appels. Ne le devinez jamais : seulement si l'utilisateur dit qu'il est passé, qu'il était sur place, qu'il a vu la personne."
         ),
     },
     async (args, extra) => {
@@ -1156,6 +1221,7 @@ function register(server: McpServer) {
         isExchange: args.resultat ? args.resultat !== "sans_reponse" : args.echange === true,
         isDraft: args.brouillon === true,
         outcome: estResultatSaisissable(args.resultat) ? args.resultat : null,
+        canal: lireCanal(args.canal),
       });
       if (r.error) return fail(`Erreur : ${r.error}`);
 
@@ -1173,7 +1239,7 @@ function register(server: McpServer) {
           ? `✅ Brouillon rangé sur ${resolved.company_name} (hors chronologie).`
           : rdvLe
             ? `✅ Note ajoutée sur ${resolved.company_name}, rendez-vous posé le ${fmtDateTime(r.scheduledAt)}${args.lieu ? ` — ${args.lieu}` : ""}.`
-            : `✅ Note ajoutée sur ${resolved.company_name}.`,
+            : `✅ Note ajoutée sur ${resolved.company_name}${lireCanal(args.canal) === "sur_place" ? " (sur place)" : ""}.`,
       ];
       if (r.conflit) {
         bits.push(
@@ -1703,6 +1769,10 @@ function register(server: McpServer) {
         .describe("Pour « a_rappeler » et « suivi_email » (OBLIGATOIRE) ; facultatif pour « essai » (la fin d'essai), « pas_decroche » et « annule » : « YYYY-MM-DD » (09:00) ou « YYYY-MM-DDTHH:mm »."),
       raison: z.string().optional().describe("Pour « pas_interesse » : pourquoi, en une phrase (OBLIGATOIRE)."),
       compte_rendu: z.string().optional().describe("Compte rendu en une ligne, versé au journal (facultatif)."),
+      canal: z
+        .enum(CANAUX as unknown as [string, ...string[]])
+        .optional()
+        .describe("« sur_place » si le débrief se fait après un contact EN PERSONNE (défaut « telephone ») — la ligne de débrief le porte. Ne le devinez pas."),
     },
     async (args, extra) => {
       const ctx = await context(extra);
@@ -1730,6 +1800,7 @@ function register(server: McpServer) {
         raison: args.raison,
         suite,
         isAdmin: viewer.isAdmin,
+        canal: lireCanal(args.canal),
       });
       if (r.error) return fail(r.error);
 
@@ -2447,7 +2518,7 @@ function register(server: McpServer) {
   // --- classement (031) ----------------------------------------------------
   server.tool(
     "classement",
-    "Le classement de l'équipe — les MÊMES chiffres que l'écran /classement : par participant (commerciaux actifs qui ont un objectif), appels, réponses (à rappeler, intéressé, suivi par email, pas intéressé), intéressés (« intéressé » seul — un « à rappeler » n'en est pas un), rendez-vous, essais gratuits, numéros ajoutés. Des chiffres seulement : aucune fiche, aucun nom de prospect. Ordre : essais, puis RDV, puis réponses, puis appels.",
+    "Le classement de l'équipe — les MÊMES chiffres que l'écran /classement : par participant (commerciaux actifs qui ont un objectif), appels (tous les résultats notés, au téléphone ET sur place), dont sur place (contacts en personne, dans le commerce), réponses (à rappeler, intéressé, suivi par email, pas intéressé), intéressés (« intéressé » seul — un « à rappeler » n'en est pas un), rendez-vous, essais gratuits, numéros ajoutés. Des chiffres seulement : aucune fiche, aucun nom de prospect. Ordre : essais, puis RDV, puis réponses, puis appels.",
     {
       periode: z
         .enum(["semaine", "depuis_le_debut"])
@@ -2471,6 +2542,7 @@ function register(server: McpServer) {
           nom: l.nom,
           moi: l.user_id === viewer.userId,
           appels: l.appels,
+          dont_sur_place: l.sur_place,
           reponses: l.reponses,
           interesses: l.interesses,
           rdv: l.rdv,

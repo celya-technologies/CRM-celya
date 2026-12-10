@@ -19,7 +19,8 @@ import {
 } from "@/lib/crm/debrief";
 import { lancerUneFois } from "@/lib/unSeulEnvoi";
 import { useUnSeulEnvoi } from "@/components/useUnSeulEnvoi";
-import { OUTCOME_PRECISION } from "@/lib/constants";
+import { CaseSurPlace } from "@/components/CaseSurPlace";
+import { libelleResultat, precisionResultat } from "@/lib/crm/canal";
 
 /** Les issues qui attendent un complément avant de partir. */
 type IssueDepliee = "a_rappeler" | "suivi_email" | "pas_interesse" | "pas_decroche";
@@ -51,6 +52,10 @@ export type IssueEnvoyee =
  * lieu » → Pas décroché (la relance est proposée, jamais exigée), Reporter
  * (nouvelle date connue) ou Annulé.
  *
+ * La case « Sur place » (10/12, migration 049) : décochée par défaut ; la
+ * ligne de débrief porte alors le canal « sur_place », et « Pas décroché » se
+ * lit « Patron absent ». Les issues et leurs règles ne changent pas.
+ *
  * `pendant` est appelé DANS la transition, avant l'appel serveur : c'est là
  * que le parent retire la ligne de façon optimiste (elle revient seule si le
  * serveur refuse). `apres` reçoit l'issue.
@@ -81,6 +86,9 @@ export function DebriefRdv({
   /** « N'a pas eu lieu » : Reporter / Annulé. */
   const [pasEuLieu, setPasEuLieu] = useState(false);
   const [report, setReport] = useState(false);
+  /** La case « Sur place » (049) — décochée par défaut. */
+  const [surPlace, setSurPlace] = useState(false);
+  const canal = surPlace ? "sur_place" : "telephone";
 
   function envoyer(issue: IssueDebrief, suite?: string) {
     const manque = manqueDebrief({ issue, suite, raison });
@@ -97,6 +105,7 @@ export function DebriefRdv({
         compteRendu: compteRendu.trim() || null,
         raison: issue === "pas_interesse" ? raison.trim() : null,
         suite: suite ?? null,
+        canal,
       });
       if (res?.error) {
         setErreur({ texte: res.error, serveur: true });
@@ -145,6 +154,8 @@ export function DebriefRdv({
         aria-label="Compte rendu du rendez-vous (facultatif)"
         className="input py-1.5 text-xs"
       />
+
+      <CaseSurPlace coche={surPlace} onChange={setSurPlace} disabled={pending} />
 
       {prospectId && (
         <PastilleContact prospectId={prospectId} texte={compteRendu} contactActuel={contactActuel} />
@@ -249,15 +260,15 @@ export function DebriefRdv({
               disabled={pending}
               onClick={() => choisir("pas_decroche")}
               aria-expanded={ouverte === "pas_decroche"}
-              aria-label={`${ISSUE_LABEL.pas_decroche} — ${OUTCOME_PRECISION.sans_reponse}`}
+              aria-label={`${libelleResultat("sans_reponse", canal)} — ${precisionResultat("sans_reponse", canal)}`}
               className={`inline-flex min-h-[44px] max-w-full flex-col items-start justify-center rounded-lg px-2.5 py-1 text-left text-[11px] font-medium ring-1 transition ${ISSUE_CHIP.pas_decroche}`}
             >
               <span className="inline-flex items-center gap-1.5">
                 <Icone nom={ISSUE_ICON.pas_decroche} className="h-3 w-3" />
-                {ISSUE_LABEL.pas_decroche}
+                {libelleResultat("sans_reponse", canal)}
               </span>
-              {/* La même précision que le bouton du résultat d'appel (05/11). */}
-              <span className="text-[10px] font-normal leading-tight opacity-75">{OUTCOME_PRECISION.sans_reponse}</span>
+              {/* La même précision que le bouton du résultat d'appel (05/11) — « Patron absent » sur place (049). */}
+              <span className="text-[10px] font-normal leading-tight opacity-75">{precisionResultat("sans_reponse", canal)}</span>
             </button>
             <button
               type="button"

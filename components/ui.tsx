@@ -11,7 +11,6 @@ import {
   CONFIDENCE_PENDING_LABEL,
   CONFIDENCE_PENDING_ICON,
   OUTCOME_ICON,
-  OUTCOME_LABEL,
   OUTCOME_TEXT,
   isCallOutcome,
   initials,
@@ -23,6 +22,8 @@ import {
   type LastActionKind,
 } from "@/lib/crm/lastAction";
 import { libelleDebriefCourt, lireProchaineAction, PLUS_RIEN_COURT, quandCourt } from "@/lib/crm/prochaineAction";
+import { CANAL_ICON, CANAL_LABEL, estSurPlace, libelleResultat } from "@/lib/crm/canal";
+import { libelleAutresRdv } from "@/lib/crm/debrief";
 
 // ---------------------------------------------------------------------------
 // Pictogrammes — un seul jeu, dessiné ici
@@ -75,7 +76,8 @@ export type IconeNom =
   | "arobase"
   | "etoile"
   | "trophee"
-  | "cible";
+  | "cible"
+  | "boutique";
 
 /** Le combiné, réutilisé par « téléphone barré ». */
 const COMBINE = (
@@ -191,6 +193,14 @@ const TRACES: Record<IconeNom, React.ReactNode> = {
       <path d="M2 9.4v4.2h12V9.4" />
       <path d="M2 9.4 4.6 5.6h6.8L14 9.4" />
       <path d="M8 1.2v4.2M6.2 3.6 8 5.4l1.8-1.8" />
+    </>
+  ),
+  // Une devanture (049, « Sur place ») : un auvent festonné sur une vitrine.
+  boutique: (
+    <>
+      <path d="M2.4 6.6v7h11.2v-7" />
+      <path d="M1.6 2.4h12.8l.6 3a1.9 1.9 0 0 1-3.7.4 1.9 1.9 0 0 1-3.3 0 1.9 1.9 0 0 1-3.3 0A1.9 1.9 0 0 1 1 5.4Z" />
+      <path d="M6.4 13.6v-3.8h3.2v3.8" />
     </>
   ),
   epingle: (
@@ -396,6 +406,7 @@ export function LastActionLine({
   outcome,
   text,
   streak,
+  canal,
 }: {
   kind: LastActionKind | null | undefined;
   at: string | null | undefined;
@@ -405,13 +416,19 @@ export function LastActionLine({
   text?: string | null;
   /** Appels sans réponse consécutifs (vue prospect_action_state). */
   streak?: number | null;
+  /** Le canal de la dernière action (049) : « Sur place » se signale. */
+  canal?: string | null;
 }) {
   if (!kind || !at) {
     return <span className="text-xs text-slate-600">Aucune action</span>;
   }
 
   const resultat = isCallOutcome(outcome) ? outcome : null;
-  const libelle = resultat ? OUTCOME_LABEL[resultat] : LAST_ACTION_LABEL[kind];
+  const surPlace = estSurPlace(canal);
+  const libelleBase = resultat ? libelleResultat(resultat, canal) : LAST_ACTION_LABEL[kind];
+  // Une visite se signale (pictogramme + « Sur place ») ; le téléphone, qui
+  // est tout l'historique, ne se répète pas sur chaque ligne.
+  const libelle = surPlace ? `${CANAL_LABEL.sur_place} · ${libelleBase}` : libelleBase;
   const icone = resultat ? OUTCOME_ICON[resultat] : LAST_ACTION_ICON[kind];
   const ton = resultat ? OUTCOME_TEXT[resultat] : "text-slate-300";
 
@@ -438,6 +455,7 @@ export function LastActionLine({
         .filter(Boolean)
         .join(" ")}
     >
+      {surPlace && <Icone nom={CANAL_ICON.sur_place} />}
       <Icone nom={icone} />
       <span className="truncate">
         {libelle}
@@ -631,6 +649,7 @@ export function ProchaineActionTexte({
   couleurNeutre = "",
   plusRien = false,
   avecHeure = false,
+  autresRdv = 0,
 }: {
   at: string | null | undefined;
   kind: string | null | undefined;
@@ -644,6 +663,11 @@ export function ProchaineActionTexte({
   couleurNeutre?: string;
   /** RDV clos sans suite : « Plus rien de prévu » au lieu de « — ». */
   plusRien?: boolean;
+  /**
+   * Les AUTRES RDV de la fiche qui attendent aussi leur débrief (10/12) — le
+   * badge montre le plus ancien (celui de la base) et dit « +1 autre ».
+   */
+  autresRdv?: number;
 }) {
   const l = lireProchaineAction(at, kind, Date.now(), statut);
   if (l.rien && plusRien) {
@@ -669,10 +693,15 @@ export function ProchaineActionTexte({
         className={`inline-flex min-w-0 max-w-full items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 ${
           PROCHAINE_ACTION_RDV[l.aDebriefer ? "debrief" : "aVenir"]
         } ${className}`}
-        title={`${l.texte} — ${l.aDebriefer ? "rendez-vous passé : il attend son débrief" : "rendez-vous à venir"}`}
+        title={`${l.texte} — ${l.aDebriefer ? "rendez-vous passé : il attend son débrief" : "rendez-vous à venir"}${
+          l.aDebriefer && libelleAutresRdv(autresRdv) ? ` (${libelleAutresRdv(autresRdv)} en attente)` : ""
+        }`}
       >
         <Icone nom="calendrier" className="h-3.5 w-3.5 shrink-0" />
         <span className="truncate">{texte}</span>
+        {l.aDebriefer && libelleAutresRdv(autresRdv) && (
+          <span className="shrink-0 opacity-80">· {libelleAutresRdv(autresRdv)}</span>
+        )}
       </span>
     );
   }

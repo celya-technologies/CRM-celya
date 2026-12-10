@@ -84,7 +84,8 @@ export default async function ClassementPage({
       )}
 
       <p className="mt-4 text-xs leading-relaxed text-slate-500">
-        Appels : chaque résultat d&apos;appel noté (un débrief de rendez-vous n&apos;en est pas un). Réponses :
+        Appels : chaque résultat noté, au téléphone comme sur place (un débrief de rendez-vous n&apos;en est pas
+        un). Sur place : dont les contacts en personne, dans le commerce — déjà comptés dans les appels. Réponses :
         « à rappeler », « intéressé », « suivi par email » ou « pas intéressé » — on a eu le décideur ; un
         « pas décroché » reste un appel. Intéressés : seulement « intéressé » — un « à rappeler » est une réponse,
         pas un intéressé. Essais : fiches passées en « Essai gratuit ».

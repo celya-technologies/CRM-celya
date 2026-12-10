@@ -24,6 +24,8 @@ import {
 import { relanceEnLecture } from "@/lib/crm/access";
 import { ligneAgendaJour } from "@/lib/crm/agendaJour";
 import { rdvADebriefer } from "@/lib/crm/debrief";
+import { FiltreContact } from "@/components/FiltreContact";
+import { lireFiltreContact, liensFiltreContact, passeFiltreContact } from "@/lib/crm/canal";
 import { ordreAFaire } from "@/lib/crm/ficheSuivante";
 import { MemoireAFaire } from "@/components/FicheSuivante";
 import { sansPerdues } from "@/lib/crm/perdues";
@@ -72,7 +74,7 @@ type MeetingRow = {
 export default async function TodoPage({
   searchParams,
 }: {
-  searchParams: Promise<{ perimetre?: string }>;
+  searchParams: Promise<{ perimetre?: string; contact?: string }>;
 }) {
   const supabase = await createClient();
   const [session, params] = await Promise.all([getSession(), searchParams]);
@@ -286,6 +288,17 @@ export default async function TodoPage({
   const waitingMap = mapLastActions(waitingRows);
   const actionsMap = mapLastActions(actionRows);
 
+  // « Contact : Tous / Téléphone / Sur place » (049) — le canal du DERNIER
+  // RÉSULTAT noté de la fiche (lib/crm/canal.ts), lu dans la même vue, sans
+  // requête de plus. Il borne les zones qui listent des FICHES (débrief,
+  // relances, attente, réponses) ; l'agenda du jour reste l'agenda.
+  const filtreContact = lireFiltreContact(params.contact);
+  const canalParFiche = new Map(
+    ((waitingRes.data ?? []) as unknown as LastActionRow[]).map((r) => [r.prospect_id, r.last_contact_canal])
+  );
+  const passeContact = (prospectId: string | null | undefined) =>
+    filtreContact === null || (Boolean(prospectId) && passeFiltreContact(canalParFiche.get(prospectId!), filtreContact));
+
   /** Attache à chaque relance ce qu'a donné le dernier appel de la fiche. */
   const avecDerniereAction = (t: TaskWithProspect): TaskWithProspect => {
     const a = t.prospect_id ? actionsMap.get(t.prospect_id) : undefined;
@@ -298,6 +311,7 @@ export default async function TodoPage({
             outcome: a.last_outcome,
             text: a.last_text,
             streak: a.last_no_answer_streak,
+            canal: a.last_canal,
           },
         }
       : t;
@@ -366,7 +380,7 @@ export default async function TodoPage({
   // plus, cette zone non plus), UN SEUL rendez-vous par fiche (le plus récent ;
   // la base clôt les plus anciens « remplacés » dès qu'il est débriefé, 027).
   const debriefMeetings: DebriefMeeting[] = etoileesDabord(
-    rdvADebriefer(aDebriefer, (id) => meetingProspects.get(id)?.status),
+    rdvADebriefer(aDebriefer.filter((m) => passeContact(m.prospect_id)), (id) => meetingProspects.get(id)?.status),
     (m) => Boolean(m.prospect_id && meetingProspects.get(m.prospect_id)?.starred_at)
   ).map((m) => ({
       id: m.id,
@@ -381,6 +395,7 @@ export default async function TodoPage({
             contact_name: meetingProspects.get(m.prospect_id)?.contact_name ?? null,
           }
         : null,
+      autres: m.autres,
     }));
 
   // Une fiche qui a répondu vit en zone 3 — ses relances n'encombrent pas la
@@ -413,11 +428,11 @@ export default async function TodoPage({
 
   const etoilee = (t: TaskWithProspect) => Boolean(t.prospects?.starred_at);
   const overdue = etoileesDabord(
-    overdueAll.filter(inZone1).map(avecDerniereAction).map(avecDebrief),
+    overdueAll.filter(inZone1).filter((t) => passeContact(t.prospect_id)).map(avecDerniereAction).map(avecDebrief),
     etoilee
   );
   const today = etoileesDabord(
-    todayAll.filter(inZone1).map(avecDerniereAction).map(avecDebrief),
+    todayAll.filter(inZone1).filter((t) => passeContact(t.prospect_id)).map(avecDerniereAction).map(avecDebrief),
     etoilee
   );
 
@@ -444,7 +459,7 @@ export default async function TodoPage({
   );
 
   const waitingTries: WaitingProspect[] = openProspectRows
-    .filter((p) => calmIds.has(p.id))
+    .filter((p) => calmIds.has(p.id) && passeContact(p.id))
     .map((p) => ({
       ...p,
       sent_at:
@@ -465,6 +480,8 @@ export default async function TodoPage({
     Boolean((p as WaitingProspect & { starred_at?: string | null }).starred_at)
   );
 
+  const repliesVisibles = replies.filter((e) => passeContact(e.prospects?.id));
+
   // L'ordre des lignes de l'écran, pour « Fiche suivante » sur la fiche
   // ouverte d'ici — exactement ce qui s'affiche, dans l'ordre des zones.
   const ordre = ordreAFaire([
@@ -472,7 +489,7 @@ export default async function TodoPage({
     overdue.map((t) => t.prospects?.id),
     today.map((t) => t.prospects?.id),
     waiting.map((p) => p.id),
-    replies.map((e) => e.prospects?.id),
+    repliesVisibles.map((e) => e.prospects?.id),
   ]);
 
   const firstName = session?.me?.full_name?.split(" ")[0];
@@ -499,8 +516,8 @@ export default async function TodoPage({
       <AvecColonneAppels etat={etatAppels}>
         {/* Le périmètre — admin, ou porteur de l'interrupteur d'équipe. Le
             composant ne rend rien pour les autres, ni pour un porteur seul. */}
-        {peutElargir(viewer) && (
-          <div className="mb-5">
+        <div className="mb-5 flex min-w-0 flex-wrap items-center gap-2">
+          {peutElargir(viewer) && (
             <PerimetreSwitcher
               role={session?.me?.role ?? "commercial"}
               viewerId={viewer.userId}
@@ -510,8 +527,10 @@ export default async function TodoPage({
               basePath="/dashboard"
               searchParams={params}
             />
-          </div>
-        )}
+          )}
+          {/* « Contact : Tous / Téléphone / Sur place » (049). */}
+          <FiltreContact liens={liensFiltreContact("/dashboard", params, filtreContact)} />
+        </div>
 
         <ZonesAFaire
           lignesJour={meetingsToday.map((m) =>
@@ -522,7 +541,7 @@ export default async function TodoPage({
           today={today}
           relancesLues={relancesLues}
           waiting={waiting}
-          replies={replies}
+          replies={repliesVisibles}
           admin={session?.me?.role === "admin"}
           lienListe={await lienListeServeur()}
         />
