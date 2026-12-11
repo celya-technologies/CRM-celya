@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { IndicateurLien } from "@/components/IndicateurLien";
 import type { Perimetre } from "@/lib/crm/perimetre";
 import { ChoixMembrePerimetre } from "@/components/ChoixMembrePerimetre";
 import { PucePerimetre } from "@/components/PucePerimetre";
@@ -152,13 +153,14 @@ export function PerimetreSwitcher({
             key={o.href}
             href={o.href}
             aria-current={o.actif ? "true" : undefined}
-            className={`rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
               o.actif
                 ? "bg-white/[0.09] text-slate-100 ring-1 ring-white/15"
                 : "text-slate-400 hover:text-slate-200"
             }`}
           >
             {o.label}
+            <IndicateurLien />
           </Link>
         ))}
         {personnes.length > 0 && <ChoixMembrePerimetre options={personnes} />}

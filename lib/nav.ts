@@ -3,6 +3,7 @@
 // constante depuis un module client dans un composant serveur la remplace par
 // une référence client inutilisable (NAV_ITEMS is not iterable).
 import type { IconeNom } from "@/components/ui";
+import { lienAvecPerimetre } from "./crm/perimetre.ts";
 
 export type NavItem = { href: string; label: string; icon: IconeNom };
 
@@ -17,8 +18,8 @@ export const NAV_ITEMS: NavItem[] = [
  * métier retenus jusqu'à minuit (`lienListeProspects`, lib/crm/
  * filtresProspects.ts). Les autres onglets gardent leur lien.
  */
-export function lienOnglet(href: string, lienListe: string): string {
-  return href === "/prospects" ? lienListe : href;
+export function lienOnglet(href: string, lienListe: string, perimetre: string | null = null): string {
+  return lienAvecPerimetre(href === "/prospects" ? lienListe : href, perimetre);
 }
 
 export const ADMIN_ITEM: NavItem = { href: "/equipe", label: "Équipe", icon: "equipe" };

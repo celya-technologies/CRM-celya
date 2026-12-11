@@ -36,15 +36,23 @@ export type LastActionRow = {
   last_text: string | null;
   /** Appels sans réponse D'AFFILÉE depuis le dernier échange réel. */
   last_no_answer_streak: number | null;
+  /** Le canal de la dernière action (049) — null pour un email. */
+  last_canal: string | null;
+  /**
+   * Le canal du dernier RÉSULTAT noté (049) — le « dernier contact » que lit
+   * le filtre « Contact : Tous / Téléphone / Sur place » (lib/crm/canal.ts).
+   */
+  last_contact_canal: string | null;
 };
 
 /**
  * Les colonnes à sélectionner — un seul endroit, pas de dérive. L'ordre suit
  * celui de la vue : les trois colonnes de 019 sont EN FIN DE LISTE, parce
- * qu'un `create or replace view` refuse de réordonner l'existant.
+ * qu'un `create or replace view` refuse de réordonner l'existant. Les deux
+ * colonnes du canal (049) suivent, en fin elles aussi.
  */
 export const LAST_ACTION_SELECT =
-  "prospect_id, last_kind, last_at, last_email_sent_at, last_reply_at, last_outcome, last_text, last_no_answer_streak";
+  "prospect_id, last_kind, last_at, last_email_sent_at, last_reply_at, last_outcome, last_text, last_no_answer_streak, last_canal, last_contact_canal";
 
 /** Le pictogramme ne porte jamais seul : le libellé l'accompagne toujours. */
 export const LAST_ACTION_ICON: Record<LastActionKind, IconeNom> = {

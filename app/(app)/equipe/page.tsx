@@ -13,6 +13,7 @@ import {
 import { fmtDate, fmtDateTime, ACTIVITY_LABEL } from "@/lib/constants";
 import { ObjectifsEquipe, type LigneObjectifs } from "@/components/ObjectifsEquipe";
 import { DEBUT_SALES_TROPHY, ajouterJours, jourBruxelles, lundiDe } from "@/lib/crm/compteurs";
+import { CANAL_LABEL, estSurPlace, libelleResultat } from "@/lib/crm/canal";
 
 /**
  * Équipe — le seul écran qui dise, pour chaque compte : qui c'est, si sa
@@ -54,6 +55,8 @@ type Row = {
   relances_faites: number;
   relances_en_retard: number;
   derniere_action: string | null;
+  /** Les résultats notés EN PERSONNE (049) — absent avant la migration. */
+  sur_place?: number | null;
 };
 
 const PERIODES = [
@@ -96,7 +99,7 @@ export default async function TeamPage({
     supabase.rpc("admin_team_overview", { p_since: since }),
     supabase
       .from("activities")
-      .select("id, author_id, type, subject, body, occurred_at, outcome, prospects(id, company_name)")
+      .select("id, author_id, type, subject, body, occurred_at, outcome, canal, prospects(id, company_name)")
       .eq("is_draft", false)
       .order("occurred_at", { ascending: false })
       .limit(240),
@@ -136,6 +139,7 @@ export default async function TeamPage({
     body: string | null;
     occurred_at: string;
     outcome: string | null;
+    canal?: string | null;
     prospects: { id: string; company_name: string } | null;
   };
   const parAuteur = new Map<string, Recent[]>();
@@ -362,6 +366,8 @@ export default async function TeamPage({
                 <Stat label="Prospects" value={u.prospects_total} hint={`${u.prospects_actifs} en cours`} />
                 <Stat label="Notes" value={u.notes} />
                 <Stat label="Sans réponse" value={u.appels_sans_reponse} />
+                {/* Les contacts EN PERSONNE (049), à côté des appels. */}
+                <Stat label="Sur place" value={u.sur_place ?? 0} />
                 <Stat label="Mails envoyés" value={u.emails_envoyes} />
                 <Stat label="Réponses" value={u.reponses_recues} />
                 <Stat label="Rendez-vous" value={u.rdv} />
@@ -396,8 +402,11 @@ export default async function TeamPage({
                           {fmtDateTime(a.occurred_at)}
                         </span>{" "}
                         <span className="text-slate-400">
+                          {estSurPlace(a.canal) && `${CANAL_LABEL.sur_place} · `}
                           {a.outcome === "sans_reponse"
-                            ? "Appelé, pas décroché"
+                            ? estSurPlace(a.canal)
+                              ? libelleResultat("sans_reponse", a.canal)
+                              : "Appelé, pas décroché"
                             : ACTIVITY_LABEL[a.type as keyof typeof ACTIVITY_LABEL] ?? a.type}
                         </span>
                         {a.prospects && (

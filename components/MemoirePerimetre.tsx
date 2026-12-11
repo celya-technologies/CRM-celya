@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
-import { PERIMETRE_COOKIE, perimetreAMemoriser } from "@/lib/crm/perimetre";
+import { EVENEMENT_PERIMETRE, PERIMETRE_COOKIE, perimetreAMemoriser } from "@/lib/crm/perimetre";
 
 /**
  * Mémorise le dernier périmètre choisi, DANS LE NAVIGATEUR (27/10). Le
@@ -28,6 +28,32 @@ export function MemoirePerimetre() {
     if (actuel === valeur) return;
     const sur = window.location.protocol === "https:" ? "; secure" : "";
     document.cookie = `${PERIMETRE_COOKIE}=${valeur}; path=/; max-age=${60 * 60 * 24 * 365}; samesite=lax${sur}`;
+    // Les onglets relisent le choix tout de suite (`usePerimetreMemorise`).
+    window.dispatchEvent(new Event(EVENEMENT_PERIMETRE));
   }, [valeur]);
   return null;
 }
+
+/**
+ * Le dernier périmètre choisi, lu dans le cookie, CÔTÉ CLIENT — pour les liens
+ * des onglets (`lienOnglet`). Relu à chaque page et dès que `MemoirePerimetre`
+ * l'écrit. Au premier rendu : null (le lien nu, la page lit le cookie).
+ */
+export function usePerimetreMemorise(): string | null {
+  const chemin = usePathname();
+  const [valeur, setValeur] = useState<string | null>(null);
+  useEffect(() => {
+    const relire = () => {
+      const v = document.cookie
+        .split("; ")
+        .find((c) => c.startsWith(`${PERIMETRE_COOKIE}=`))
+        ?.slice(PERIMETRE_COOKIE.length + 1);
+      setValeur(v ?? null);
+    };
+    relire();
+    window.addEventListener(EVENEMENT_PERIMETRE, relire);
+    return () => window.removeEventListener(EVENEMENT_PERIMETRE, relire);
+  }, [chemin]);
+  return valeur;
+}
+

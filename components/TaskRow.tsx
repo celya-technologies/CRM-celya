@@ -72,6 +72,8 @@ export type TaskWithProspect = {
     outcome: string | null;
     text: string | null;
     streak: number | null;
+    /** Le canal de la dernière action (049). */
+    canal?: string | null;
   } | null;
 };
 
@@ -312,6 +314,7 @@ export function TaskRow({
               outcome={task.derniere_action.outcome}
               text={task.derniere_action.text}
               streak={task.derniere_action.streak}
+              canal={task.derniere_action.canal}
             />
           </p>
         )}

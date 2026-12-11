@@ -175,4 +175,16 @@ cas("rien de commun : aucun doublon", () => {
   assert.deepEqual(doublonsProbables({ nom: "Pneus Zêta", telephone: "0470 00 00 00" }, trouvees), []);
 });
 
+cas("case « Sur place » (10/12) : le canal part avec l'échange, « Patron absent » au lieu de « pas décroché »", () => {
+  const absent = lire("pdr", { surPlace: true });
+  assert.equal(absent.echange?.canal, "sur_place");
+  assert.ok(absent.pastilles.includes("Sur place, patron absent"), absent.pastilles.join(" | "));
+  assert.equal(absent.echange?.isExchange, false, "patron absent : pas un échange, comme au téléphone");
+  const vu = lire("vu le gérant, intéressé", { surPlace: true });
+  assert.equal(vu.echange?.canal, "sur_place");
+  assert.ok(vu.pastilles.includes("Sur place"));
+  assert.equal(lire("pdr").echange?.canal, "telephone", "décochée : téléphone");
+  assert.equal(lire("rappeler jeudi").echange?.canal, "telephone");
+});
+
 console.log(`\n${ok} OK`);

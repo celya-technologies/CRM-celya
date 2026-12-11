@@ -17,6 +17,7 @@ import { ProspectForm } from "@/components/ProspectForm";
 import { ProspectJournal } from "@/components/ProspectJournal";
 import { StatusControl } from "@/components/StatusControl";
 import { NextActionCard } from "@/components/NextActionCard";
+import { autresRdvEnAttente } from "@/lib/crm/debrief";
 import { BoutonFicheSuivante } from "@/components/FicheSuivante";
 import { DEPUIS_A_FAIRE } from "@/lib/crm/ficheSuivante";
 import { lienListeServeur } from "@/lib/crm/lienListeServeur";
@@ -49,8 +50,8 @@ import {
   fmtMoney,
   relative,
   isCallOutcome,
-  OUTCOME_LABEL,
 } from "@/lib/constants";
+import { libelleResultat } from "@/lib/crm/canal";
 import type { Activity, Prospect, Email, Profile } from "@/lib/types";
 
 
@@ -104,7 +105,7 @@ export default async function ProspectDetailPage({
     supabase
       .from("activities")
       .select(
-        "id, type, subject, body, outcome, occurred_at, is_draft, is_exchange, crm_users!activities_author_id_fkey(full_name)"
+        "id, type, subject, body, outcome, occurred_at, is_draft, is_exchange, canal, crm_users!activities_author_id_fkey(full_name)"
       )
       .eq("prospect_id", id)
       .order("occurred_at", { ascending: false })
@@ -233,9 +234,10 @@ export default async function ProspectDetailPage({
         // « Intéressé ») : une ligne de journal ne doit jamais être muette.
         title:
           a.subject ??
-          (isCallOutcome(a.outcome) ? OUTCOME_LABEL[a.outcome] : null),
+          (isCallOutcome(a.outcome) ? libelleResultat(a.outcome, a.canal) : null),
         body: a.body,
         by: a.crm_users?.full_name ?? null,
+        canal: a.canal ?? null,
       })),
     ...emails.map((e) => ({
       key: `e-${e.id}`,
@@ -263,6 +265,12 @@ export default async function ProspectDetailPage({
     ? { kind: timeline[0].kind, at: timeline[0].at }
     : null;
   const rdvCourant = rdvQuiCompte(meetings, status);
+  // « +1 autre » (10/12) : la carte débriefe le plus ancien RDV en attente
+  // (la règle de la base) et dit combien d'autres attendent aussi.
+  const autresRdv =
+    autresRdvEnAttente(
+      meetings.map((m) => ({ ...m, prospect_id: id, kind: "prospect" }))
+    ).get(id) ?? 0;
   const prochainRdv =
     meetings.find(
       (m) => rdvVivant(m.status) && new Date(m.starts_at).getTime() >= Date.now()
@@ -513,6 +521,7 @@ export default async function ProspectDetailPage({
           lectureSeule={lectureSeule}
           contactName={prospect.contact_name}
           perdue={estPerdue(status)}
+          autresRdv={autresRdv}
         />
       </div>
 

@@ -20,6 +20,7 @@
     "test:recherche": "node --experimental-strip-types lib/crm/recherche.test.ts",
     "test:fiche-suivante": "node --experimental-strip-types lib/crm/ficheSuivante.test.ts",
     "test:nav": "node --experimental-strip-types lib/nav.test.ts",
+    "test:canal": "node --experimental-strip-types lib/crm/canal.test.ts",
     "test:filtres": "node --experimental-strip-types lib/crm/filtresProspects.test.ts",
     "test:filtres-memorises": "node --experimental-strip-types lib/crm/filtresMemorises.test.ts",
     "test:pointeur": "node --experimental-strip-types lib/pointeur.test.ts",

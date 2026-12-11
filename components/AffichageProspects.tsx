@@ -21,6 +21,7 @@ import { AVEC_PERDUES, LIBELLE_AVEC_PERDUES, LIBELLE_SANS_PERDUES } from "@/lib/
 import { SECTEURS, type SecteurFixe } from "@/lib/crm/secteurs";
 import { libelleSecteur } from "@/lib/crm/comptesSecteurs";
 import { lienToutEffacer, secteurConnu } from "@/lib/crm/filtresProspects";
+import { OPTIONS_CONTACT, lireFiltreContact } from "@/lib/crm/canal";
 import { MemoireFiltres } from "@/components/MemoireFiltres";
 import { ToutEffacer } from "@/components/ToutEffacer";
 
@@ -105,6 +106,9 @@ export function AffichageProspects({
     tous: lien({ secteur: null }, "Tous les métiers", !secteurActif),
     liens: SECTEURS.map((s) => lien({ secteur: s }, libelleSecteur(s, comptesSecteurs), secteurActif === s)),
   };
+  // Le canal du dernier contact (049) : Tous · Téléphone · Sur place.
+  const contactActif = lireFiltreContact(params.contact);
+  const menuContact = OPTIONS_CONTACT.map((o) => lien({ contact: o.valeur }, o.libelle, contactActif === o.valeur));
   const pucesVisibles = actifs.filter((f) => f.cle !== "q");
   const nbFiches = `${total} fiche${total > 1 ? "s" : ""}`;
 
@@ -158,6 +162,7 @@ export function AffichageProspects({
             etapes={etapesLiens}
             regions={menuRegion}
             metiers={menuMetier}
+            contacts={menuContact}
             tris={
               vue === "liste"
                 ? (Object.keys(TRIS) as (keyof typeof TRIS)[]).map((t) =>
@@ -182,6 +187,7 @@ export function AffichageProspects({
           regions={regions}
           secteur={secteurActif}
           secteurs={metiers}
+          contact={contactActif ?? ""}
           qui={qui}
           avecTri={vue === "liste"}
           libelleTous={libelleTous}
@@ -228,7 +234,7 @@ export function AffichageProspects({
               ? "Aucun email envoyé"
               : filtreDebrief
                 ? "Aucun rendez-vous à débriefer"
-                : params.q || params.statut || params.secteur || params.region
+                : params.q || params.statut || params.secteur || params.region || params.contact
                   ? "Aucun résultat"
                   : "Aucun prospect pour l'instant"
           }
@@ -237,8 +243,8 @@ export function AffichageProspects({
               ? "Aucun mail n'est encore parti vers ces prospects — le filtre ne montre que les fiches déjà démarchées par email."
               : filtreDebrief
                 ? "Aucun rendez-vous passé n'attend son issue dans ce périmètre."
-                : params.q || params.statut || params.secteur || params.region
-                  ? "Essayez d'élargir la recherche ou de retirer un filtre (étape, région, métier)."
+                : params.q || params.statut || params.secteur || params.region || params.contact
+                  ? "Essayez d'élargir la recherche ou de retirer un filtre (étape, région, métier, contact)."
                   : "Collez votre liste (« Coller ma liste »), importez un CSV, ou créez une première fiche."
           }
           href="/prospects/ma-liste"

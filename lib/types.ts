@@ -150,6 +150,8 @@ export type Activity = {
   is_draft: boolean;
   /** La note atteste-t-elle d'un échange réel (case « j'ai eu cet échange ») ? */
   is_exchange: boolean;
+  /** Le canal du contact (049) : « telephone » (défaut) ou « sur_place ». */
+  canal?: string | null;
 };
 
 export type Task = {

@@ -126,6 +126,30 @@ export function compter(l: LignesCompteurs, userId: string, debut: string, fin: 
   return c;
 }
 
+/**
+ * « Sur place » (049, 10/12) — recopie de `sur_place_pour` : les APPELS (même
+ * filtre que `compter` : non brouillon, avec un résultat, hors débrief) dont le
+ * canal est « sur place ». Un « dont » des appels, jamais en plus. Jeu de cas
+ * commun : `surPlace.cas.json` (test:canal ET la recette de la 049).
+ */
+export function compterSurPlace(
+  activites: (LignesCompteurs["activites"][number] & { canal?: string | null })[],
+  userId: string,
+  debut: string,
+  fin: string
+): number {
+  const d = minuitBruxelles(debut);
+  const f = minuitBruxelles(fin);
+  let n = 0;
+  for (const a of activites) {
+    if (a.author_id !== userId || a.is_draft || !a.outcome || a.meeting_id) continue;
+    if ((a.canal ?? "telephone") !== "sur_place") continue;
+    const t = new Date(a.occurred_at).getTime();
+    if (t >= d && t < f) n++;
+  }
+  return n;
+}
+
 // ---------------------------------------------------------------------------
 // Ce que l'écran en dit
 // ---------------------------------------------------------------------------

@@ -38,6 +38,8 @@ export type LigneListe = {
   next_action_at: string | null;
   next_action_kind: string | null;
   plus_rien: boolean;
+  /** Les autres RDV de la fiche en attente de débrief (« +1 autre », 10/12). */
+  autres_rdv?: number;
   etoilee: boolean;
   /** « Ce qu'on sait » (prospects.notes), borné par la page. */
   note: string | null;
@@ -51,6 +53,8 @@ export type LigneListe = {
   last_outcome: string | null;
   last_text: string | null;
   last_no_answer_streak: number | null;
+  /** Le canal de la dernière action (049). */
+  last_canal?: string | null;
   /** Rempli sous le filtre « Emails envoyés » seulement. */
   dernier_mail: string | null;
 };
@@ -350,6 +354,7 @@ export function ListeProspects({
                       outcome={p.last_outcome}
                       text={p.last_text}
                       streak={p.last_no_answer_streak}
+                      canal={p.last_canal}
                     />
                   ) : (
                     <span className="text-slate-600 xl:inline">{p.status === "a_appeler" ? "Jamais appelée" : ""}</span>
@@ -361,6 +366,7 @@ export function ListeProspects({
                     kind={p.next_action_kind}
                     statut={p.status}
                     plusRien={p.plus_rien}
+                    autresRdv={p.autres_rdv ?? 0}
                     avecHeure
                     couleurNeutre="text-slate-300"
                     sansDate=""

@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getSession, getPerimetreViewer, perimetreMemorise } from "@/lib/auth";
 import { type LigneListe } from "@/components/ListeProspects";
 import { optionsPerimetre } from "@/components/PerimetreSwitcher";
+import { lireFiltreContact, passeFiltreContact } from "@/lib/crm/canal";
 import { AffichageProspects } from "@/components/AffichageProspects";
 import {
   FILTRES_COOKIE,
@@ -35,6 +36,7 @@ import {
   type PerimetreViewer,
 } from "@/lib/crm/perimetre";
 import { plusRienDePrevu } from "@/lib/crm/prochaineAction";
+import { autresRdvEnAttente, type RdvEnAttente } from "@/lib/crm/debrief";
 import { fichesAppeleesParJanet } from "@/lib/appelsIa/lectures";
 import type { ConfidenceLevel } from "@/lib/types";
 
@@ -49,6 +51,8 @@ type Search = {
   region?: string;
   /** Le métier (3/11) — une valeur de SECTEURS, validée par `nettoyerParams`. */
   secteur?: string;
+  /** Le canal du dernier contact (049) — « telephone » | « sur_place », validé par `nettoyerParams`. */
+  contact?: string;
   /** `?filtres=aucun` : une liste vide VOULUE, qui l'emporte sur les filtres retenus. */
   filtres?: string;
 };
@@ -214,20 +218,26 @@ export default async function ProspectsPage({
             .eq("is_active", true)
             .order("full_name")
         : Promise.resolve({ data: [] }),
+      // Les RDV de prospect : les CLOS (« Plus rien de prévu ») et ceux qui
+      // attendent leur débrief (« +1 autre », 10/12) — une seule lecture.
       supabase
         .from("meetings_visibles")
-        .select("prospect_id")
+        .select("id, prospect_id, kind, status, starts_at, debriefed_at")
         .eq("kind", "prospect")
-        .in("status", ["honore", "annule"])
         .not("prospect_id", "is", null)
         .limit(2000),
       comptesParSecteur(supabase as unknown as ClientCompte<RequeteCompte>, bornerCompte),
     ]);
+  const rdvFiches = (rdvClosRes.data ?? []) as RdvEnAttente[];
   const avecRdvClos = new Set(
-    ((rdvClosRes.data ?? []) as { prospect_id: string | null }[])
+    rdvFiches
+      .filter((m) => m.status === "honore" || m.status === "annule")
       .map((m) => m.prospect_id)
       .filter(Boolean) as string[]
   );
+  // « +1 autre » (10/12) : le badge montre le RDV de la base (le plus ancien
+  // en attente) et dit combien d'autres attendent aussi.
+  const autresRdv = autresRdvEnAttente(rdvFiches);
   const plusRien = (p: { id: string; next_action_at: string | null; status: string }) =>
     plusRienDePrevu({
       nextActionAt: p.next_action_at,
@@ -282,6 +292,16 @@ export default async function ProspectsPage({
     prospects = prospects.filter((p) => p.status === statutFilter);
   }
 
+  // « Contact : Téléphone / Sur place » (049) : le canal du DERNIER RÉSULTAT
+  // noté (prospect_action_state.last_contact_canal), lu en mémoire comme
+  // « Emails envoyés » — la vue ne se joint pas en PostgREST (PGRST200).
+  const filtreContact = lireFiltreContact(params.contact);
+  if (filtreContact) {
+    prospects = prospects.filter((p) =>
+      passeFiltreContact(lastActions.get(p.id)?.last_contact_canal, filtreContact)
+    );
+  }
+
   // Filtre « Emails envoyés » : au moins un mail sortant, le plus récent
   // d'abord — la date affichée est celle du dernier mail.
   if (filtreEmails) {
@@ -312,11 +332,13 @@ export default async function ProspectsPage({
     next_action_at: p.next_action_at,
     next_action_kind: p.next_action_kind,
     plus_rien: plusRien(p),
+    autres_rdv: autresRdv.get(p.id) ?? 0,
     last_kind: lastActions.get(p.id)?.last_kind ?? null,
     last_at: lastActions.get(p.id)?.last_at ?? null,
     last_outcome: lastActions.get(p.id)?.last_outcome ?? null,
     last_text: lastActions.get(p.id)?.last_text ?? null,
     last_no_answer_streak: lastActions.get(p.id)?.last_no_answer_streak ?? null,
+    last_canal: lastActions.get(p.id)?.last_canal ?? null,
     modifiable: aMoi(p.owner_id),
   }));
 
@@ -340,6 +362,7 @@ export default async function ProspectsPage({
       next_action_at: p.next_action_at,
       next_action_kind: p.next_action_kind,
       plus_rien: plusRien(p),
+      autres_rdv: autresRdv.get(p.id) ?? 0,
       etoilee: Boolean(p.starred_at),
       // « Ce qu'on sait » : borné, la fiche porte le texte entier.
       note: p.notes?.trim() ? p.notes.trim().slice(0, 600) : null,
@@ -351,6 +374,7 @@ export default async function ProspectsPage({
       last_outcome: a?.last_outcome ?? null,
       last_text: a?.last_text ?? null,
       last_no_answer_streak: a?.last_no_answer_streak ?? null,
+      last_canal: a?.last_canal ?? null,
       dernier_mail: filtreEmails ? (a?.last_email_sent_at ?? null) : null,
     };
   });

@@ -19,6 +19,7 @@
  * L'étape n'est jamais demandée : elle suit les faits (`applyAutoStatus`).
  */
 import type { Raccourci } from "./raccourcis.ts";
+import { lireCanal, libelleResultat, type Canal } from "./canal.ts";
 import { jourCourt, heureCourte } from "../time.ts";
 
 export { jourCourt, heureCourte };
@@ -37,6 +38,8 @@ export type EchangeRapide = {
   rdvFin: string | null;
   isExchange: boolean;
   noAnswer: boolean;
+  /** Le canal (049) : « sur_place » quand la case « Sur place » est cochée. */
+  canal: Canal;
 };
 
 export type LectureRapide = {
@@ -58,6 +61,8 @@ export function lireCeQuiSestPasse(
     sansRdv?: boolean;
     /** Le contact saisi dans le champ prime sur celui lu dans le texte. */
     contactSaisi?: string | null;
+    /** La case « Sur place » (049) : le contact s'est fait en personne. */
+    surPlace?: boolean;
   } = {}
 ): LectureRapide {
   const note = texte.trim();
@@ -90,8 +95,13 @@ export function lireCeQuiSestPasse(
   const relance = !rdvComplet && r?.relance ? r.relance.date : null;
   if (relance) pastilles.push(`Relance ${jourCourt(relance)}`);
 
+  const canal = lireCanal(options.surPlace === true);
   const noAnswer = type === "note" && Boolean(r?.sansReponse);
-  if (noAnswer) pastilles.push("Appelé, pas décroché");
+  if (noAnswer) {
+    pastilles.push(canal === "sur_place" ? `Sur place, ${libelleResultat("sans_reponse", canal).toLowerCase()}` : "Appelé, pas décroché");
+  } else if (canal === "sur_place") {
+    pastilles.push("Sur place");
+  }
 
   const contactLu = r?.contact ?? null;
   const contactName = options.contactSaisi?.trim() || contactLu;
@@ -116,6 +126,7 @@ export function lireCeQuiSestPasse(
       rdvFin: rdv?.fin && rdv.fin.length >= 16 ? rdv.fin.slice(0, 16) : null,
       isExchange,
       noAnswer,
+      canal,
     },
   };
 }

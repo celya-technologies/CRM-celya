@@ -261,32 +261,71 @@ export type RdvEnAttente = {
 /**
  * Les rendez-vous qui attendent leur débrief : de PROSPECT (un RDV personnel
  * ne réclame jamais rien — le « Rdv Ephec » du 18/10), vivants, commencés,
- * non débriefés, sur une fiche ni gagnée ni perdue (023). UN SEUL par fiche :
- * le plus récent — les autres seront clos « remplacés » par la base dès
- * qu'il sera débriefé (027, 036). Plus de Nice Cars en double dans la zone.
+ * non débriefés, sur une fiche ni gagnée ni perdue (023). UN SEUL par fiche.
+ *
+ * LE PLUS ANCIEN (10/12, Bora — « même RDV, deux dates ») : Nice Cars
+ * Anderlecht avait deux RDV en attente (29/09 et 06/10) ; « À faire » montrait
+ * le 06/10 (le plus récent, choisi ici jusque-là) alors que la fiche et la
+ * liste montraient le 29/09 — c'est celui que la base retient
+ * (`prochaine_action_de` : le RDV vivant le plus proche, donc le plus ancien
+ * des passés). UNE règle partout : le plus ancien, et `autres` dit combien
+ * d'autres RDV de la fiche attendent aussi (« +1 autre »). Débriefer celui-ci
+ * ferme les autres (036).
+ *
  * Trié du plus ancien au plus récent : le plus en retard d'abord.
  */
 export function rdvADebriefer<R extends RdvEnAttente>(
   meetings: R[],
   statutFiche: (prospectId: string) => string | null | undefined,
   now: number = Date.now()
-): R[] {
-  const parFiche = new Map<string, R>();
+): (R & { autres: number })[] {
+  const parFiche = new Map<string, { rdv: R; n: number }>();
   for (const m of meetings) {
-    if (m.kind !== "prospect" || !m.prospect_id) continue;
-    if (!["prevu", "confirme", "reporte"].includes(m.status)) continue;
-    if (m.debriefed_at) continue;
-    if (new Date(m.starts_at).getTime() > now) continue;
-    const statut = statutFiche(m.prospect_id);
+    if (!enAttenteDeDebrief(m, now)) continue;
+    const statut = statutFiche(m.prospect_id!);
     if (statut === "gagne" || statut === "perdu") continue;
-    const deja = parFiche.get(m.prospect_id);
-    if (!deja || new Date(m.starts_at).getTime() > new Date(deja.starts_at).getTime()) {
-      parFiche.set(m.prospect_id, m);
+    const deja = parFiche.get(m.prospect_id!);
+    if (!deja) {
+      parFiche.set(m.prospect_id!, { rdv: m, n: 1 });
+      continue;
     }
+    deja.n++;
+    if (new Date(m.starts_at).getTime() < new Date(deja.rdv.starts_at).getTime()) deja.rdv = m;
   }
-  return [...parFiche.values()].sort(
-    (a, b) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime()
-  );
+  return [...parFiche.values()]
+    .map(({ rdv, n }) => ({ ...rdv, autres: n - 1 }))
+    .sort((a, b) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime());
+}
+
+/** Un RDV de prospect, vivant, commencé, jamais débriefé — sans regarder la fiche. */
+export function enAttenteDeDebrief(m: RdvEnAttente, now: number = Date.now()): boolean {
+  if (m.kind !== "prospect" || !m.prospect_id) return false;
+  if (!["prevu", "confirme", "reporte"].includes(m.status)) return false;
+  if (m.debriefed_at) return false;
+  return new Date(m.starts_at).getTime() <= now;
+}
+
+/**
+ * Combien d'AUTRES RDV de chaque fiche attendent leur débrief, en plus de
+ * celui qu'on affiche (le plus ancien) — pour « +1 autre » sur la fiche et
+ * dans la liste. Même filtre que `rdvADebriefer`, sans l'étape (la fiche et
+ * la liste ne montrent de toute façon aucun débrief sur une fiche close).
+ */
+export function autresRdvEnAttente(meetings: RdvEnAttente[], now: number = Date.now()): Map<string, number> {
+  const n = new Map<string, number>();
+  for (const m of meetings) {
+    if (!enAttenteDeDebrief(m, now)) continue;
+    n.set(m.prospect_id!, (n.get(m.prospect_id!) ?? 0) + 1);
+  }
+  const autres = new Map<string, number>();
+  for (const [id, total] of n) if (total > 1) autres.set(id, total - 1);
+  return autres;
+}
+
+/** « +1 autre », « +2 autres » — rien quand il n'y en a pas. */
+export function libelleAutresRdv(autres: number | null | undefined): string | null {
+  if (!autres || autres < 1) return null;
+  return `+${autres} autre${autres > 1 ? "s" : ""}`;
 }
 
 // ---------------------------------------------------------------------------

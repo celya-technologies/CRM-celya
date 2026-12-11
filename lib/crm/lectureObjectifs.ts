@@ -75,7 +75,11 @@ export async function lireMesObjectifs(
   };
 }
 
-export type LigneClassement = Compteurs & { user_id: string; nom: string };
+/**
+ * Une ligne du classement. `sur_place` (049) : les résultats notés EN
+ * PERSONNE — un « dont » des appels, qui les comptent déjà (Bora, 10/12).
+ */
+export type LigneClassement = Compteurs & { user_id: string; nom: string; sur_place: number };
 
 /** Le classement d'une période [début, fin) — des chiffres par participant. */
 export async function lireClassement(
@@ -90,7 +94,13 @@ export async function lireClassement(
   }
   return {
     disponible: true,
-    lignes: ((data ?? []) as LigneClassement[]).map((l) => ({ ...versCompteurs(l), user_id: l.user_id, nom: l.nom })),
+    lignes: ((data ?? []) as LigneClassement[]).map((l) => ({
+      ...versCompteurs(l),
+      user_id: l.user_id,
+      nom: l.nom,
+      // Avant la 049, la colonne n'existe pas : 0, jamais une ligne cassée.
+      sur_place: l.sur_place ?? 0,
+    })),
   };
 }
 

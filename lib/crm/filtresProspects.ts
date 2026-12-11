@@ -12,6 +12,7 @@ import { lireFiltreRegion, valeurFiltreRegion } from "./regions.ts";
 import { AVEC_PERDUES, LIBELLE_AVEC_PERDUES } from "./perdues.ts";
 import { STATUS_ORDER } from "../constants.ts";
 import { SECTEURS, type SecteurFixe } from "./secteurs.ts";
+import { lireFiltreContact, libelleFiltreContact } from "./canal.ts";
 
 export type ParamsProspects = {
   q?: string;
@@ -24,6 +25,11 @@ export type ParamsProspects = {
   region?: string;
   /** Le métier (3/11) : une valeur de SECTEURS (lib/crm/secteurs.ts), rien d'autre. */
   secteur?: string;
+  /**
+   * Le canal du dernier contact (049) : « telephone » ou « sur_place »
+   * (lib/crm/canal.ts) — absent, « Tous ».
+   */
+  contact?: string;
 };
 
 /** Les raccourcis de filtre (boutons « Emails envoyés », « À débriefer »). */
@@ -95,9 +101,15 @@ export function secteurConnu(secteur?: string | null): SecteurFixe | undefined {
 export function nettoyerParams<P extends ParamsProspects>(params: P): P {
   const statut = statutConnu(params.statut);
   const secteur = secteurConnu(params.secteur);
-  if (statut === params.statut && secteur === params.secteur) return params;
-  const { statut: _s, secteur: _m, ...reste } = params;
-  return { ...reste, ...(statut ? { statut } : {}), ...(secteur ? { secteur } : {}) } as P;
+  const contact = lireFiltreContact(params.contact) ?? undefined;
+  if (statut === params.statut && secteur === params.secteur && contact === params.contact) return params;
+  const { statut: _s, secteur: _m, contact: _c, ...reste } = params;
+  return {
+    ...reste,
+    ...(statut ? { statut } : {}),
+    ...(secteur ? { secteur } : {}),
+    ...(contact ? { contact } : {}),
+  } as P;
 }
 
 /**
@@ -146,6 +158,8 @@ export function hrefProspects(
   if (region) sp.set("region", region);
   const secteur = secteurConnu(v.secteur);
   if (secteur) sp.set("secteur", secteur);
+  const contact = lireFiltreContact(v.contact);
+  if (contact) sp.set("contact", contact);
   const qs = sp.toString();
   // Une liste VIDE voulue (dernière puce retirée, « Toutes ») le DIT : sans
   // ce marqueur, `/prospects` nu reprendrait les filtres mémorisés (lot 6).
@@ -153,7 +167,7 @@ export function hrefProspects(
 }
 
 export type FiltreActif = {
-  cle: "q" | "statut" | "region" | "secteur" | "tri" | "filtre";
+  cle: "q" | "statut" | "region" | "secteur" | "contact" | "tri" | "filtre";
   label: string;
   /** L'URL sans ce filtre — la croix de la puce. */
   retirer: string;
@@ -191,6 +205,10 @@ export function filtresActifs(
   const secteur = secteurConnu(params.secteur);
   if (secteur) {
     out.push({ cle: "secteur", label: secteur, retirer: hrefProspects(params, { secteur: null }) });
+  }
+  const contact = lireFiltreContact(params.contact);
+  if (contact) {
+    out.push({ cle: "contact", label: libelleFiltreContact(contact), retirer: hrefProspects(params, { contact: null }) });
   }
   if (estFiltre(params.filtre)) {
     out.push({
@@ -232,7 +250,7 @@ export const FILTRES_COOKIE = "celya_filtres";
 export const MARQUEUR_SANS_FILTRE = "filtres";
 
 /** Les clés retenues — et dans cet ordre. */
-const CLES_FILTRES = ["q", "statut", "region", "secteur", "filtre", "tri"] as const;
+const CLES_FILTRES = ["q", "statut", "region", "secteur", "contact", "filtre", "tri"] as const;
 
 /** La date de Bruxelles d'un instant, « AAAA-MM-JJ ». */
 export function jourBruxelles(maintenant: Date): string {
@@ -275,6 +293,7 @@ export function chaineFiltres(params: ParamsProspects): string {
   const region = valeurFiltreRegion(propres.region);
   if (region) sp.set("region", region);
   if (propres.secteur) sp.set("secteur", propres.secteur);
+  if (propres.contact) sp.set("contact", propres.contact);
   if (estFiltre(propres.filtre)) sp.set("filtre", propres.filtre);
   if (propres.tri && propres.tri !== "priorite" && Object.prototype.hasOwnProperty.call(TRIS, propres.tri)) {
     sp.set("tri", propres.tri);

@@ -13,6 +13,7 @@ import { relanceRefuseeSurPerdue } from "@/lib/crm/perdues";
 import { applyAutoStatus, manualStatusPatch } from "@/lib/crm/status";
 import { recalcConfidence } from "@/lib/crm/confidence";
 import { poserRendezVous, type MeetingConflit } from "@/lib/crm/agenda";
+import { lireCanal, type Canal } from "@/lib/crm/canal";
 import type { ActivityType, CallOutcome, ProspectStatus } from "@/lib/types";
 
 export type SaveExchangeInput = {
@@ -65,6 +66,12 @@ export type SaveExchangeInput = {
    * sans texte : c'est lui que la carte affiche.
    */
   outcome?: CallOutcome | null;
+  /**
+   * Le CANAL du contact (049) : « telephone » (défaut) ou « sur_place » (en
+   * personne, dans le commerce). Ne change aucune règle — seulement ce que le
+   * journal, la carte et le classement en disent (lib/crm/canal.ts).
+   */
+  canal?: Canal | null;
   /** Brouillon : versé hors chronologie, ne compte pour aucun fait. */
   isDraft?: boolean;
 };
@@ -223,6 +230,7 @@ export async function saveExchangeCore(
         occurred_at: new Date().toISOString(),
         is_draft: isDraft,
         is_exchange: isExchange,
+        canal: lireCanal(input.canal),
       })
       .select("id")
       .maybeSingle();

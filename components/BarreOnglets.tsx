@@ -2,9 +2,11 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { IndicateurLien } from "@/components/IndicateurLien";
 import { usePathname } from "next/navigation";
 import { lienOnglet, ongletActif, type NavItem, type OngletMobile } from "@/lib/nav";
 import { useLienListe } from "@/components/useLienListe";
+import { usePerimetreMemorise } from "@/components/MemoirePerimetre";
 import { Icone } from "@/components/ui";
 import { FeuilleBas } from "@/components/FeuilleBas";
 import { OUVRIR_AJOUT } from "@/lib/crm/ajoutRapide";
@@ -26,6 +28,7 @@ export function BarreOnglets({ onglets }: { onglets: OngletMobile[] }) {
   const [plusOuvert, setPlusOuvert] = useState(false);
   /** L'onglet Prospects rouvre la liste retenue (3/11). */
   const lienListe = useLienListe();
+  const perimetre = usePerimetreMemorise();
 
   return (
     <>
@@ -74,15 +77,16 @@ export function BarreOnglets({ onglets }: { onglets: OngletMobile[] }) {
             return (
               <Link
                 key={o.item.href}
-                href={lienOnglet(o.item.href, lienListe)}
+                href={lienOnglet(o.item.href, lienListe, perimetre)}
                 aria-current={actif ? "page" : undefined}
-                className={`${ONGLET} ${actif ? "text-slate-50" : "text-slate-400"}`}
+                className={`relative ${ONGLET} ${actif ? "text-slate-50" : "text-slate-400"}`}
               >
                 <Icone
                   nom={o.item.icon}
                   className={`h-5 w-5 ${actif ? "text-celya-blue" : ""}`}
                 />
                 {o.item.label}
+                <IndicateurLien className="absolute right-2 top-1.5" />
               </Link>
             );
           })}
