@@ -8,10 +8,17 @@ contexte acquis : ne le redemande pas.
 ## État au 10 décembre 2026 — « Sur place », le périmètre qui ne répondait plus, le plus ancien RDV
 
 Demande de Bora (10/12), branche `claude/dazzling-faraday-oq61xs`, UNE PR.
-Migration **`049_sur_place.sql`** — **recettée, appliquée seulement après la
-validation de Bora, et AVANT la fusion** (le code lit `activities.canal`,
-`last_canal`, `last_contact_canal` et la colonne `sur_place` ; en local, les
-lectures sont tolérantes). La 047 est réservée, la 048 (`rls_rapide`) est sur
+Migration **`049_sur_place.sql`** — **APPLIQUÉE le 11/12** (version
+`20261211140614`, après la validation de Bora, AVANT la fusion ; le code lit
+`activities.canal`, `last_canal`, `last_contact_canal` et la colonne
+`sur_place` ; en local, les lectures sont tolérantes). Vérifié en production
+juste après : colonne NON NULL `'telephone'` par défaut, **2 880 activités
+sur 2 880 au téléphone**, contrainte présente, vue toujours en
+`security_invoker`, `sur_place` en dernière colonne de `classement_equipe` et
+`admin_team_overview` (droits : `authenticated` oui, `anon` non ;
+`sur_place_pour` fermée à `authenticated`), classement du Sales Trophy
+inchangé avec `sur_place` à 0. Les colonnes « Sur place » de `/classement` et
+`/equipe` n'apparaissent qu'avec la fusion (la production sert `main`). La 047 est réservée, la 048 (`rls_rapide`) est sur
 `claude/nice-ride-2gbw5u` ; les 042 à 046 et la 048 ne sont pas touchées.
 **La RLS ne change pas** (md5 de toutes les policies vérifié par la recette).
 
