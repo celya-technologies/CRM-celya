@@ -5,6 +5,105 @@ contexte acquis : ne le redemande pas.
 
 ---
 
+## État au 10 décembre 2026 — « Sur place », le périmètre qui ne répondait plus, le plus ancien RDV
+
+Demande de Bora (10/12), branche `claude/dazzling-faraday-oq61xs`, UNE PR.
+Migration **`049_sur_place.sql`** — **recettée, appliquée seulement après la
+validation de Bora, et AVANT la fusion** (le code lit `activities.canal`,
+`last_canal`, `last_contact_canal` et la colonne `sur_place` ; en local, les
+lectures sont tolérantes). La 047 est réservée, la 048 (`rls_rapide`) est sur
+`claude/nice-ride-2gbw5u` ; les 042 à 046 et la 048 ne sont pas touchées.
+**La RLS ne change pas** (md5 de toutes les policies vérifié par la recette).
+
+**A. La case « Sur place »** — une partie des contacts se fait EN PERSONNE,
+dans le commerce. Les résultats et leurs règles ne changent pas ; seul le
+CANAL s'ajoute : `activities.canal` (`telephone` | `sur_place`, NON NULL,
+`telephone` par défaut — tout l'historique —, contrainte
+`activities_canal_connu`).
+- **UN utilitaire** : `lib/crm/canal.ts` (libellés, pictogramme `boutique`,
+  `libelleResultat` — « Pas décroché » s'écrit **« Patron absent »** sur
+  place, même valeur `sans_reponse` en base —, le filtre « Contact » :
+  `lireFiltreContact`, `passeFiltreContact`, `liensFiltreContact`). Test :
+  `npm run test:canal`.
+- **La case** (`components/CaseSurPlace.tsx`, 44 px, décochée par défaut) :
+  carte PROCHAINE ACTION de la fiche et lignes de « À faire » (`ResultatAppel`),
+  débrief (`DebriefRdv`), ajout rapide ＋ (`AjoutRapide`, `lireCeQuiSestPasse`).
+  Le canal passe par `saveExchangeCore` / `cloturerRendezVous` /
+  `poserRendezVous`.
+- **Affichage** : journal (`Timeline`) et « Dernier résultat »
+  (`LastActionLine canal`) portent le pictogramme et « Sur place ».
+- **Le filtre « Contact : Tous / Téléphone / Sur place »**
+  (`?contact=`, `FiltreContact`) dans Prospects (liste, pipeline, feuille
+  « Filtres », puce retirable, cookie des filtres) et dans « À faire » — sur
+  le canal du DERNIER RÉSULTAT noté (`prospect_action_state.last_contact_canal`).
+- **Compteurs** : « Appels » compte TOUS les résultats notés (téléphone + sur
+  place) ; **« Sur place » est un « dont »** (Bora, 10/12) — écrit dans la
+  note sous le tableau de `/classement`. SQL : `sur_place_pour` (service_role
+  seul ; `compteurs_pour` n'est PAS touchée, la 045 la réécrit) ;
+  `classement_equipe` et `admin_team_overview` gagnent `sur_place` EN FIN de
+  colonnes (drop + create, droits reposés, corps identiques à ceux en ligne).
+  Recopie TS : `compterSurPlace` (`lib/crm/compteurs.ts`), jeu de cas commun
+  `lib/crm/surPlace.cas.json` (test:canal ET la recette). `/equipe` : stat
+  « Sur place » à côté des appels.
+- **MCP** : `canal` sur `ajouter_note` et `debriefer_rendez_vous` ; `contact`
+  (filtre) sur `lister_prospects` et `a_faire` ; `dont_sur_place` dans
+  `mes_objectifs` / `classement`.
+
+**B1. « Moi » / « Toute l'équipe » ne répondaient plus après le choix d'une
+personne** — reproduit en production et en local (compte de banc réactivé
+puis redésactivé), mesuré en endurance : **25 à 40 % des bascules perdues**.
+Cause : un défaut de Next/React — une navigation « même page, autres
+paramètres » vers une page qui a un `loading.tsx` reste parfois **suspendue
+pour toujours** (la transition ne se termine jamais, l'URL ne bouge pas ;
+[vercel/next.js#86151](https://github.com/vercel/next.js/issues/86151),
+corrigé seulement dans Next 16.3 canary). Écartés par mesure : `staleTimes`
+(testé à 0), le préchargement, la mise à jour vers Next 15.5.29 (toujours en
+échec). **Correctif : plus de `loading.tsx` sur `/dashboard`, `/prospects` et
+`/agenda`** — **0 échec sur 72 essais** — remplacé par un indicateur de lien
+(`components/IndicateurLien.tsx`, `useLinkStatus`) dans la barre latérale,
+la barre d'onglets et le sélecteur de périmètre ; les menus « Qui » affichent
+le choix tout de suite (`useTransition`, `aria-busy`). Seconde cause : le
+cache du routeur (30 s) resservait `/dashboard` sans paramètre rendu avec le
+cookie précédent — **les onglets portent désormais `?perimetre=`**
+(`lienAvecPerimetre`, `lib/crm/perimetre.ts` ; `usePerimetreMemorise`,
+`components/MemoirePerimetre.tsx`). Le choix d'une personne suit toujours
+d'une page à l'autre (Bora, 10/12). ⚠ `/equipe` et `/appels-ia` gardent leur
+`loading.tsx` : même classe de risque si un jour on y navigue par paramètres.
+Banc : `tests/mobile/perimetre.spec.ts` (écrit, **pas joué** : pas de comptes
+de banc actifs).
+
+**B2. Nice Cars** : la prochaine action est partout le **plus ancien** RDV en
+attente (comme `prochaine_action_de` en base) — `rdvADebriefer`,
+`enAttenteDeDebrief`, avec **« +1 autre »** (`libelleAutresRdv`) sur la liste,
+le pipeline, la carte de la fiche et la zone de débrief.
+
+**B3. « NUMÉROS AJOUTÉS » coupé** : les en-têtes du classement passent à la
+ligne au lieu d'un « … » ; le tableau (7 colonnes) n'apparaît qu'à `xl`, en
+dessous des cartes.
+
+**Recette** `supabase/recettes/049_assembler.sh` (+ `049_corps.sql`) — la
+migration est jouée VERBATIM par un `EXECUTE`, son md5 vérifié EN BASE contre
+le fichier (et l'outil MCP ne bute pas sur les `drop function` d'un
+littéral) : **39 OK, 0 faute** le 11/12, en transaction annulée contre la
+production (2 880 activités au téléphone, vue en `security_invoker`, les huit
+colonnes d'avant et les sorties de `classement_equipe` / `admin_team_overview`
+ligne à ligne inchangées, policies identiques, refus 42501, jeu commun en
+différentiel), production revérifiée intacte. Jouée sur le md5 `143cf0a9…` ; depuis,
+une seule ligne de COMMENTAIRE a changé (le nom du jeu de cas : `surPlace.cas.json`),
+md5 du fichier `582f6f11…` — logique identique.
+
+**Contrôle des cadres** (390 et 1280 px, pages réelles) : 138 fautes sur
+`main`, 85 sur la branche, **aucune nouvelle**. Restent, préexistantes :
+aperçus des réponses mail (téléphone), noms de contact de la liste en vue
+équipe, « Plus d'options » de la note, une ligne du tableau d'objectifs de
+`/equipe` qui défile de côté. La case Sur place à 390 px : 318 × 44, aucun
+contour au tap.
+
+**Compte de banc** : `mobile-admin@celya.test` réactivé le 10/12 pour
+reproduire B1 (lecture seule), puis **redésactivé**, mot de passe remplacé
+par une valeur aléatoire non conservée, jetons et sessions supprimés ; 0 ligne
+rattachée. Toujours **à supprimer depuis `/equipe`**.
+
 ## État au 5 novembre 2026 — vrais « intéressés », « Pas décroché » renvoie en « À appeler », boutons sans ambiguïté
 
 Constat du 05/11 (Sales Trophy) : le classement montrait 55 « intéressés »
@@ -2318,7 +2417,11 @@ touché. `CAPTURES_DIR=… npx playwright test captures --project=iphone-commerc
 --project=iphone-admin` produit les captures à 390 px (l'admin en périmètre
 « moi » : aucune fiche réelle à l'image).
 
-⚠ **Le banc local et la navigation « même page, autres paramètres »** (19/10) :
+⚠ **Expliqué le 10/12** : ce n'était pas le banc local mais un défaut de
+Next/React (une page avec `loading.tsx` reste suspendue), présent aussi en
+production — voir l'état du 10/12 ; `loading.tsx` retiré de `/dashboard`,
+`/prospects` et `/agenda`. Pour mémoire :
+**Le banc local et la navigation « même page, autres paramètres »** (19/10) :
 sur `next start` en local, un `router.push` de `/prospects` vers
 `/prospects?statut=…` (ou `/dashboard` → `/dashboard?perimetre=…`) **ne
 s'applique pas toujours** quand la page a des résultats — la requête RSC part,
@@ -3529,8 +3632,11 @@ ouvrir. Les liens répétés (cartes du pipeline, lignes de la liste, `TaskRow`,
 `ReplyCard`) portent donc `prefetch={false}`. Les liens du **menu** gardent le
 préchargement : ils sont trois, et désormais bon marché (voir 3).
 
-**3. Squelettes de chargement.** `loading.tsx` sur `/dashboard`, `/prospects`,
-`/prospects/[id]`, `/equipe` (silhouettes dans `components/Skeleton.tsx`).
+**3. Squelettes de chargement.** `loading.tsx` sur `/prospects/[id]` et
+`/equipe` (silhouettes dans `components/Skeleton.tsx`). ⚠ **Retirés le 10/12
+de `/dashboard`, `/prospects` et `/agenda`** : ils figeaient les navigations
+« même page, autres paramètres » (le périmètre) — voir l'état du 10/12 ; un
+indicateur de lien (`IndicateurLien`) les remplace.
 Deux effets : au clic l'écran cible s'affiche tout de suite en silhouette au
 lieu de rester figé sur la page précédente, et le préchargement des liens du
 menu ne coûte plus que cette coquille. **Conséquence à connaître** : les pages
@@ -3637,7 +3743,7 @@ l'edge et non dans la région des fonctions. Interroger une vraie fonction.
 **Vérifications avant de livrer** : `npx tsc --noEmit`, puis
 `npm run test:raccourcis`, `npm run test:maps`, `npm run test:ia`,
 `npm run test:equipe`, `npm run test:agenda`, `npm run test:prochaine-action`,
-`npm run test:debrief`, `npm run test:etapes`, `npm run test:recherche`, `npm run test:fiche-suivante`,
+`npm run test:debrief`, `npm run test:etapes`, `npm run test:canal`, `npm run test:recherche`, `npm run test:fiche-suivante`,
 `npm run test:nav`, `npm run test:filtres`, `npm run test:filtres-memorises`,
 `npm run test:pointeur`, `npm run test:geste-relance`, `npm run test:ajout-rapide`,
 `npm run test:relance`,

@@ -129,6 +129,7 @@ const MISE_EN_PAGE: Record<string, string[]> = {
   "components/PipelineBoard.tsx": ["block", "flex", "gap-4", "hidden", "inline-flex", "min-w-max", "w-[272px]", "w-[76px]"],
   "components/RepliMobile.tsx": ["block", "hidden"],
   "components/Skeleton.tsx": ["col-span-2", "grid-cols-3"],
+  "components/TableauClassement.tsx": ["grid-cols-7"],
   "components/Timeline.tsx": ["block", "flex", "hidden"],
   "components/appelsIa/ecran/AssistantCampagne.tsx": ["grid-cols-4"],
   "components/appelsIa/ecran/Campagnes.tsx": ["grid-cols-2"],

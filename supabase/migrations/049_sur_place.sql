@@ -29,7 +29,7 @@
 -- Indépendante des 042 à 048 : aucune ne touche ces objets.
 -- Recopie TypeScript : lib/crm/canal.ts (libellés, filtre) et
 -- lib/crm/compteurs.ts (`compterSurPlace`) ; même jeu de cas :
--- lib/crm/compteurs.cas.json (test:objectifs et recette 049).
+-- lib/crm/surPlace.cas.json (test:canal et recette 049).
 --
 -- Défaire : rejouer la vue de la 019, les deux fonctions d'avant (sans
 -- sur_place), `drop function public.sur_place_pour`, puis
