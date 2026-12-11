@@ -354,6 +354,19 @@ await (async () => {
   ok++;
   console.log("  ✓ métier : un comptage en échec → menu sans chiffres");
 })();
+cas("filtre « Contact » (10/12) : gardé dans l'URL, puce retirable, valeur inconnue ignorée", () => {
+  assert.equal(nettoyerParams({ contact: "sur_place" }).contact, "sur_place");
+  assert.equal(nettoyerParams({ contact: "telephone" }).contact, "telephone");
+  assert.equal(nettoyerParams({ contact: "visite" }).contact, undefined);
+  assert.ok(hrefProspects({ contact: "sur_place", statut: "a_appeler" }).includes("contact=sur_place"));
+  assert.ok(!hrefProspects({ contact: "n_importe" }).includes("contact"));
+  const puces = filtresActifs({ contact: "sur_place" }, ETAPES);
+  const puce = puces.find((p) => p.cle === "contact");
+  assert.ok(puce, "une puce « Contact »");
+  assert.equal(puce!.label, "Contact : sur place");
+  assert.ok(!puce!.retirer.includes("contact="), "la puce retire le filtre");
+});
+
 
 await (async () => {
   // Les perdues masquées en liste : le même `borner` que la liste.

@@ -209,10 +209,19 @@ cas("les retours à la liste passent bien par l'utilitaire", () => {
   assert.match(lire("components/ZonesAFaire.tsx"), /href=\{lienListe\}/);
   assert.match(lire("components/SupprimerFiche.tsx"), /router\.push\(lienListe\)/);
   assert.match(lire("components/ImportWizard.tsx"), /href=\{lienListe\}/);
-  assert.match(lire("components/Nav.tsx"), /lienOnglet\(item\.href, lienListe\)/);
-  assert.match(lire("components/BarreOnglets.tsx"), /lienOnglet\(o\.item\.href, lienListe\)/);
+  assert.match(lire("components/Nav.tsx"), /lienOnglet\(item\.href, lienListe(, perimetre)?\)/);
+  assert.match(lire("components/BarreOnglets.tsx"), /lienOnglet\(o\.item\.href, lienListe(, perimetre)?\)/);
   // Le retour « À faire » de la fiche ne change pas.
   assert.match(lire("app/(app)/prospects/[id]/page.tsx"), /<Link href="\/dashboard" className="btn-link text-xs">/);
 });
+cas("le filtre « Contact » est retenu comme les autres ; une valeur trafiquée ne l'est pas (10/12)", () => {
+  const v = valeurCookieFiltres({ contact: "sur_place", statut: "a_rappeler" }, MAINTENANT);
+  assert.equal(lireCookieFiltres(v, MAINTENANT)?.contact, "sur_place");
+  assert.ok(lienListeProspects(v, MAINTENANT).includes("contact=sur_place"));
+  const faux = `${jourBruxelles(MAINTENANT)}|contact=visite&statut=a_rappeler`;
+  assert.equal(lireCookieFiltres(faux, MAINTENANT)?.contact, undefined);
+  assert.equal(lireCookieFiltres(faux, MAINTENANT)?.statut, "a_rappeler");
+});
+
 
 console.log(`\n${ok} OK`);

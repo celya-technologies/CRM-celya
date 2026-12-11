@@ -96,6 +96,29 @@ export function perimetreAMemoriser(chemin: string, valeur: string | null | unde
 /** Les écrans qui portent le sélecteur — et donc ceux où le choix se mémorise. */
 export const PAGES_PERIMETRE = ["/dashboard", "/prospects", "/agenda"] as const;
 
+/** L'événement que `MemoirePerimetre` émet après avoir écrit le cookie. */
+export const EVENEMENT_PERIMETRE = "celya:perimetre";
+
+/**
+ * Le lien d'un ONGLET (À faire, Prospects, Agenda) avec le dernier périmètre
+ * choisi DANS l'URL (bug du 10/12). Sans paramètre, la page lisait le cookie —
+ * et le cache du routeur (30 s, next.config) resservait `/dashboard` rendu pour
+ * Nathan après qu'on eut choisi « Toute l'équipe » : « Nathan reste appliqué ».
+ * Avec le paramètre, chaque périmètre a son URL, donc son entrée de cache.
+ * Rien n'est ajouté : hors des trois écrans, sans choix mémorisé, ou quand le
+ * lien porte déjà un `perimetre`. La valeur repasse par `lirePerimetre` côté
+ * serveur, comme toute URL.
+ */
+export function lienAvecPerimetre(href: string, memorise: string | null | undefined): string {
+  const [chemin, requete = ""] = href.split("?", 2);
+  const valeur = perimetreAMemoriser(chemin, memorise);
+  if (!valeur) return href;
+  const params = new URLSearchParams(requete);
+  if (params.has("perimetre")) return href;
+  params.set("perimetre", valeur);
+  return `${chemin}?${params.toString()}`;
+}
+
 /** Le périmètre quand rien n'est demandé ni mémorisé. */
 export function perimetreParDefaut(viewer: PerimetreViewer): "moi" | "equipe" {
   return viewer.isAdmin ? "equipe" : "moi";

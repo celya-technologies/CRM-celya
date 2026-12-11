@@ -1,0 +1,17 @@
+{
+  "_note": "UN SEUL jeu de cas pour les DEUX copies du compteur « Sur place » : compterSurPlace (lib/crm/compteurs.ts, npm run test:canal) et public.sur_place_pour (recette 049, qui insère ces lignes dans une transaction annulée — U et V y sont deux comptes réels). Semaine du lundi 2/11/2026, heure d'hiver : minuit à Bruxelles = 23:00 UTC la veille.",
+  "semaine": { "debut": "2026-11-02", "fin": "2026-11-09" },
+  "activites": [
+    { "ref": "s1", "author": "U", "outcome": "sans_reponse", "canal": "sur_place", "occurred_at": "2026-11-02T08:00:00Z", "pourquoi": "patron absent, sur place : compté" },
+    { "ref": "s2", "author": "U", "outcome": "interesse", "canal": "sur_place", "occurred_at": "2026-11-03T10:00:00Z", "pourquoi": "intéressé sur place : compté" },
+    { "ref": "s3", "author": "U", "outcome": "rappeler", "canal": "telephone", "occurred_at": "2026-11-03T11:00:00Z", "pourquoi": "au téléphone : un appel, pas un sur place" },
+    { "ref": "s4", "author": "U", "outcome": null, "canal": "sur_place", "occurred_at": "2026-11-04T10:00:00Z", "pourquoi": "note sans résultat : pas un appel, donc pas un sur place" },
+    { "ref": "s5", "author": "U", "outcome": "interesse", "canal": "sur_place", "meeting": true, "occurred_at": "2026-11-04T11:00:00Z", "pourquoi": "débrief de RDV : pas un appel" },
+    { "ref": "s6", "author": "U", "outcome": "refus", "canal": "sur_place", "draft": true, "occurred_at": "2026-11-05T10:00:00Z", "pourquoi": "brouillon : rien" },
+    { "ref": "s7", "author": "U", "outcome": "refus", "canal": "sur_place", "occurred_at": "2026-11-01T22:59:00Z", "pourquoi": "dimanche 23h59 à Bruxelles : semaine d'avant" },
+    { "ref": "s8", "author": "U", "outcome": "refus", "canal": "sur_place", "occurred_at": "2026-11-08T22:59:00Z", "pourquoi": "dimanche 8/11 23h59 : dans la semaine" },
+    { "ref": "s9", "author": "U", "outcome": "refus", "canal": "sur_place", "occurred_at": "2026-11-08T23:00:00Z", "pourquoi": "lundi 9/11 minuit : semaine d'après" },
+    { "ref": "s10", "author": "V", "outcome": "rappeler", "canal": "sur_place", "occurred_at": "2026-11-06T09:00:00Z", "pourquoi": "à V, pas à U" }
+  ],
+  "attendu": { "U": { "appels": 4, "sur_place": 3 }, "V": { "appels": 1, "sur_place": 1 } }
+}

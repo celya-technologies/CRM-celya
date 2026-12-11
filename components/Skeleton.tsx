@@ -53,40 +53,6 @@ function Titre() {
   return <Bloc className="mb-3 h-3.5 w-48" />;
 }
 
-/** « À faire » — ses trois zones, dans l'ordre. */
-export function SqueletteTableauDeBord() {
-  return (
-    <div aria-busy="true" aria-label="Chargement de l'écran À faire">
-      <EnTete />
-      <div className="space-y-8">
-        <section>
-          <Titre />
-          <Lignes n={3} />
-        </section>
-        <section>
-          <Titre />
-          <Lignes n={2} />
-        </section>
-      </div>
-    </div>
-  );
-}
-
-/** La liste des prospects — tableau ou colonnes, même silhouette de départ. */
-export function SqueletteProspects() {
-  return (
-    <div aria-busy="true" aria-label="Chargement des prospects">
-      <EnTete />
-      <div className="mb-5 flex flex-wrap items-end gap-3">
-        <Bloc className="h-9 w-44 rounded-xl" />
-        <Bloc className="h-9 w-40 rounded-xl" />
-        <Bloc className="h-9 flex-1 rounded-xl" />
-      </div>
-      <Lignes n={8} />
-    </div>
-  );
-}
-
 /** La fiche prospect — en-tête, prochaine action, chronologie, colonne. */
 export function SqueletteFiche() {
   return (
@@ -162,28 +128,6 @@ export function SqueletteEquipe() {
         <Bloc className="mt-4 h-9 w-full rounded-xl" />
       </div>
       <Lignes n={4} />
-    </div>
-  );
-}
-
-/** L'agenda — bandeau de commandes puis grille de la semaine. */
-export function SqueletteAgenda() {
-  return (
-    <div aria-busy="true" aria-label="Chargement de l'agenda">
-      <EnTete />
-      <div className="mb-5 flex flex-wrap items-center gap-3">
-        <Bloc className="h-9 w-56 rounded-xl" />
-        <Bloc className="h-9 w-40 rounded-xl" />
-        <Bloc className="h-9 w-48 rounded-xl" />
-      </div>
-      <div className="card flex gap-px overflow-hidden p-0">
-        {Array.from({ length: 6 }).map((_, i) => (
-          <span key={i} className="min-w-0 flex-1 p-2">
-            <Bloc className="h-6 w-full" />
-            <Bloc className="mt-2 h-[560px] w-full" />
-          </span>
-        ))}
-      </div>
     </div>
   );
 }

@@ -78,6 +78,8 @@ export function FiltresProspects({
   const [texte, setTexte] = useState(q);
   const [enCours, startTransition] = useTransition();
   const premier = useRef(true);
+  // Le « Qui » demandé, affiché tout de suite pendant le chargement (10/12).
+  const [quiDemande, setQuiDemande] = useState<string | null>(null);
 
   function aller(maj: Record<string, string | null>) {
     const sp = new URLSearchParams(params.toString());
@@ -149,8 +151,13 @@ export function FiltresProspects({
 
       {qui && qui.length > 0 && (
         <select
-          value={quiActif}
-          onChange={(e) => startTransition(() => router.push(e.target.value, { scroll: false }))}
+          value={(enCours && quiDemande) || quiActif}
+          onChange={(e) => {
+            const href = e.target.value;
+            setQuiDemande(href);
+            startTransition(() => router.push(href, { scroll: false }));
+          }}
+          aria-busy={enCours || undefined}
           aria-label="Qui"
           className={menu}
         >

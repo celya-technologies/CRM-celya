@@ -10,8 +10,10 @@ import {
   navOrdinateur,
   ongletsMobiles,
   ongletActif,
+  lienOnglet,
   type OngletMobile,
 } from "./nav.ts";
+import { lienAvecPerimetre } from "./crm/perimetre.ts";
 
 let ok = 0;
 function cas(nom: string, f: () => void) {
@@ -91,6 +93,32 @@ cas("onglet actif : la fiche allume « Prospects », pas « /prospectsX »", () 
   assert.ok(ongletActif("/prospects", "/prospects"));
   assert.ok(!ongletActif("/prospectsX", "/prospects"));
   assert.ok(!ongletActif("/dashboard", "/prospects"));
+});
+
+// Bug du 10/12 : le cache du routeur resservait `/dashboard` rendu pour Nathan
+// après « Toute l'équipe ». Les onglets portent le dernier choix DANS l'URL.
+const NATHAN = "f9d07f3f-daea-46b8-ae6c-b9380444be4b";
+cas("onglets : le dernier périmètre voyage dans l'URL des trois écrans", () => {
+  assert.equal(lienOnglet("/dashboard", "/prospects", "equipe"), "/dashboard?perimetre=equipe");
+  assert.equal(lienOnglet("/agenda", "/prospects", NATHAN), `/agenda?perimetre=${NATHAN}`);
+  assert.equal(lienOnglet("/prospects", "/prospects", "moi"), "/prospects?perimetre=moi");
+});
+cas("onglets : la liste retenue garde ses filtres, le périmètre s'y ajoute", () => {
+  assert.equal(
+    lienOnglet("/prospects", "/prospects?statut=a_appeler&tri=nom", "equipe"),
+    "/prospects?statut=a_appeler&tri=nom&perimetre=equipe"
+  );
+});
+cas("onglets : rien d'ajouté sans choix, hors des trois écrans, ni sur une valeur douteuse", () => {
+  assert.equal(lienOnglet("/dashboard", "/prospects", null), "/dashboard");
+  assert.equal(lienOnglet("/classement", "/prospects", "equipe"), "/classement");
+  assert.equal(lienOnglet("/equipe", "/prospects", "equipe"), "/equipe");
+  assert.equal(lienOnglet("/dashboard", "/prospects", "x;y"), "/dashboard");
+  assert.equal(lienOnglet("/dashboard", "/prospects", "a".repeat(41)), "/dashboard");
+});
+cas("lienAvecPerimetre : un lien qui porte déjà son périmètre n'est pas réécrit", () => {
+  assert.equal(lienAvecPerimetre("/dashboard?perimetre=moi", "equipe"), "/dashboard?perimetre=moi");
+  assert.equal(lienAvecPerimetre("/prospects/123", "equipe"), "/prospects/123");
 });
 
 console.log(`\n${ok} OK`);
