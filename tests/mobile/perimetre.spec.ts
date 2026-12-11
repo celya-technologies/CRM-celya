@@ -56,9 +56,14 @@ async function choisir(page: Page, choix: "Moi" | "Toute l'équipe" | "un commer
   return { param: option!.value.split("?")[1].split("&").find((p) => p.startsWith("perimetre="))!, libelle: option!.text };
 }
 
+/** Échappe tous les métacaractères d'une expression régulière (barre oblique inverse comprise). */
+function echapperRegExp(texte: string): string {
+  return texte.replace(/[\\^$.*+?()[\]{}|\/-]/g, "\\$&");
+}
+
 async function bascule(page: Page, choix: "Moi" | "Toute l'équipe" | "un commercial") {
   const { param, libelle } = await choisir(page, choix);
-  await expect(page).toHaveURL(new RegExp(param.replace(/[-]/g, "\\-")), { timeout: 20_000 });
+  await expect(page).toHaveURL(new RegExp(echapperRegExp(param)), { timeout: 20_000 });
   await expect.poll(() => affiche(page), { timeout: 20_000 }).toBe(libelle);
   return { param, libelle };
 }
