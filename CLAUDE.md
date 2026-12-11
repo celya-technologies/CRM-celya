@@ -99,6 +99,22 @@ aperçus des réponses mail (téléphone), noms de contact de la liste en vue
 `/equipe` qui défile de côté. La case Sur place à 390 px : 318 × 44, aucun
 contour au tap.
 
+**À reprendre au PROCHAIN lot** (relevé le 10/12, préexistant, pas corrigé
+ici pour ne pas élargir la PR) :
+- **Trois débordements** que `controlerCadres` trouve aussi sur `main` :
+  (1) les aperçus des réponses mail sur téléphone (« Réponses reçues »,
+  texte coupé sans « … » ni texte entier) ; (2) les noms de contact dans la
+  liste Prospects en vue Équipe (tronqués à moins de trois caractères) ;
+  (3) la ligne du tableau d'objectifs de `/equipe`, qui défile de côté.
+  (S'y ajoute « Plus d'options » de la note sur la fiche, mineur.)
+- **Le risque de navigation sur `/equipe` et `/appels-ia`** : ces deux pages
+  gardent leur `loading.tsx`. Le défaut Next/React du bug B1
+  ([vercel/next.js#86151](https://github.com/vercel/next.js/issues/86151))
+  frappera dès qu'on y naviguera « même page, autres paramètres »
+  (`/equipe?periode=…`, les onglets `?onglet=` de `/appels-ia`). À mesurer
+  avec le test d'endurance du 10/12, puis retirer le `loading.tsx` (ou passer
+  à Next 16.3+) si une bascule se perd.
+
 **Compte de banc** : `mobile-admin@celya.test` réactivé le 10/12 pour
 reproduire B1 (lecture seule), puis **redésactivé**, mot de passe remplacé
 par une valeur aléatoire non conservée, jetons et sessions supprimés ; 0 ligne
